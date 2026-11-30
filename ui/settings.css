@@ -1,0 +1,27 @@
+:root { color-scheme: dark; --bg: #12151c; --panel: #1a1e27; --line: #2a303c; --text: #e8ebf2; --muted: #9aa3b5; --accent: #7c8cff; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 18px 18px 28px; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+header img { width: 44px; height: 44px; border-radius: 10px; }
+h1 { margin: 0; font-size: 18px; }
+header p { margin: 0; color: var(--muted); font-size: 12px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin-bottom: 12px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 4px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+h2 + .row { border-top: 0; }
+.row.col { flex-direction: column; align-items: stretch; }
+.row > span { flex: 1; }
+small { color: var(--muted); }
+input[type=range] { width: 150px; accent-color: var(--accent); }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+input[type=color] { width: 44px; height: 26px; border: 0; background: none; padding: 0; }
+input[type=text] { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: #0e1117; color: var(--text); font: inherit; }
+output { min-width: 52px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btns.grid { display: grid; grid-template-columns: repeat(3, 1fr); }
+button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: #232837; color: var(--text); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+td { padding: 6px 0; border-top: 1px solid var(--line); color: var(--muted); }
+td:first-child { color: var(--text); white-space: nowrap; padding-right: 12px; }
+kbd { font: 12px "Cascadia Mono", Consolas, monospace; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: #0e1117; }

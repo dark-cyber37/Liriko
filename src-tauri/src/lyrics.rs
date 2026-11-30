@@ -1,0 +1,410 @@
+//! Lyrics lookup: disk cache -> LRCLib -> Musixmatch (only when LRCLib has nothing synced).
+
+use crate::state::{Candidate, Line, LyricsPayload, Shared, Track, Word};
+use crate::util;
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter};
+
+const UA: &str = "Liriko/0.1 (personal floating lyrics overlay)";
+
+fn cand_from_lrclib(v: &Value) -> Option<Candidate> {
+    let synced = v["syncedLyrics"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let plain = v["plainLyrics"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let instrumental = v["instrumental"].as_bool() == Some(true);
+    if synced.is_none() && plain.is_none() && !instrumental {
+        return None;
+    }
+    Some(Candidate {
+        provider: "lrclib".into(),
+        label: format!(
+            "{} — {}",
+            v["trackName"].as_str().unwrap_or("?"),
+            v["artistName"].as_str().unwrap_or("?")
+        ),
+        synced,
+        plain,
+        richsync: None,
+        duration: v["duration"].as_f64().unwrap_or(0.0),
+        instrumental,
+    })
+}
+
+async fn get_json(http: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Option<Value> {
+    let resp = http.get(url).query(query).header("User-Agent", UA).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.json::<Value>().await.ok()
+}
+
+pub async fn lrclib(http: &reqwest::Client, t: &Track) -> Vec<Candidate> {
+    let mut out: Vec<Candidate> = Vec::new();
+
+    // 1) exact match endpoint
+    if t.duration_sec > 0.0 && !t.artist.is_empty() {
+        let dur = (t.duration_sec.round() as i64).to_string();
+        let q = [
+            ("artist_name", t.artist.as_str()),
+            ("track_name", t.title.as_str()),
+            ("album_name", t.album.as_str()),
+            ("duration", dur.as_str()),
+        ];
+        if let Some(v) = get_json(http, "https://lrclib.net/api/get", &q).await {
+            if let Some(c) = cand_from_lrclib(&v) {
+                out.push(c);
+            }
+        }
+    }
+
+    // 2) search endpoint(s)
+    let mut results: Vec<Value> = Vec::new();
+    let q1 = [("track_name", t.title.as_str()), ("artist_name", t.artist.as_str())];
+    if let Some(Value::Array(a)) = get_json(http, "https://lrclib.net/api/search", &q1).await {
+        results.extend(a);
+    }
+    if results.is_empty() {
+        let both = format!("{} {}", t.artist, t.title);
+        let q2 = [("q", both.trim())];
+        if let Some(Value::Array(a)) = get_json(http, "https://lrclib.net/api/search", &q2).await {
+            results.extend(a);
+        }
+    }
+    for v in results {
+        let title = v["trackName"].as_str().unwrap_or("");
+        let artist = v["artistName"].as_str().unwrap_or("");
+        let dur = v["duration"].as_f64().unwrap_or(0.0);
+        if !util::title_match(&t.title, title) {
+            continue;
+        }
+        if !t.artist.is_empty() && !util::artist_match(&t.artist, artist) {
+            continue;
+        }
+        if !util::duration_match(t.duration_sec, dur) {
+            continue;
+        }
+        if let Some(c) = cand_from_lrclib(&v) {
+            let dup = out.iter().any(|o| o.synced == c.synced && o.plain == c.plain);
+            if !dup {
+                out.push(c);
+            }
+        }
+    }
+
+    let target = t.duration_sec;
+    out.sort_by(|a, b| {
+        let sa = a.synced.is_some() as i32;
+        let sb = b.synced.is_some() as i32;
+        sb.cmp(&sa).then_with(|| {
+            let da = if target > 0.0 && a.duration > 0.0 { (a.duration - target).abs() } else { 99.0 };
+            let db = if target > 0.0 && b.duration > 0.0 { (b.duration - target).abs() } else { 99.0 };
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
+    out.truncate(8);
+    out
+}
+
+/// Parse LRC: "[mm:ss.xx]text", multiple time tags allowed, metadata tags skipped.
+/// Enhanced LRC word tags ("<mm:ss.xx>word") become word timings.
+pub fn parse_lrc(src: &str) -> Vec<(f64, String, Option<Vec<Word>>)> {
+    let mut out = Vec::new();
+    for raw in src.lines() {
+        let mut rest = raw.trim();
+        let mut times = Vec::new();
+        while rest.starts_with('[') {
+            let Some(end) = rest.find(']') else { break };
+            let tag = &rest[1..end];
+            if let Some(t) = parse_time(tag) {
+                times.push(t);
+            }
+            rest = &rest[end + 1..];
+        }
+        if times.is_empty() {
+            continue;
+        }
+        let (text, words) = parse_word_tags(rest);
+        for t in times {
+            out.push((t, text.clone(), words.clone()));
+        }
+    }
+    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+fn parse_word_tags(s: &str) -> (String, Option<Vec<Word>>) {
+    let mut text = String::new();
+    let mut words: Vec<Word> = Vec::new();
+    let mut rest = s;
+    while !rest.is_empty() {
+        if rest.starts_with('<') {
+            if let Some(end) = rest.find('>') {
+                if let Some(t) = parse_time(&rest[1..end]) {
+                    words.push(Word { t, text: String::new() });
+                }
+                rest = &rest[end + 1..];
+                continue;
+            }
+        }
+        let next = rest.find('<').filter(|&i| i > 0).unwrap_or(rest.len());
+        let chunk = &rest[..next];
+        text.push_str(chunk);
+        if let Some(w) = words.last_mut() {
+            w.text.push_str(chunk);
+        }
+        rest = &rest[next..];
+    }
+    words.retain(|w| !w.text.is_empty());
+    let text = text.trim().to_string();
+    if words.len() >= 2 {
+        if let Some(w) = words.first_mut() {
+            w.text = w.text.trim_start().to_string();
+        }
+        (text, Some(words))
+    } else {
+        (text, None)
+    }
+}
+
+fn parse_time(tag: &str) -> Option<f64> {
+    let (m, s) = tag.split_once(':')?;
+    let m: f64 = m.trim().parse().ok()?;
+    let s: f64 = s.trim().replace(':', ".").parse().ok()?;
+    Some(m * 60.0 + s)
+}
+
+fn lines_from_richsync(body: &str) -> Vec<Line> {
+    let Ok(Value::Array(items)) = serde_json::from_str::<Value>(body) else { return Vec::new() };
+    let mut out = Vec::new();
+    for it in items {
+        let ts = it["ts"].as_f64().unwrap_or(-1.0);
+        if ts < 0.0 {
+            continue;
+        }
+        let words: Vec<Word> = it["l"]
+            .as_array()
+            .map(|l| {
+                l.iter()
+                    .filter_map(|w| {
+                        let c = w["c"].as_str()?;
+                        Some(Word { t: ts + w["o"].as_f64().unwrap_or(0.0), text: c.to_string() })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let text = it["x"]
+            .as_str()
+            .map(String::from)
+            .unwrap_or_else(|| words.iter().map(|w| w.text.as_str()).collect::<String>());
+        out.push(Line {
+            t: ts,
+            text: text.trim().to_string(),
+            roman: None,
+            trans: None,
+            words: if words.is_empty() { None } else { Some(words) },
+        });
+    }
+    out
+}
+
+fn build_lines(c: &Candidate) -> (bool, Vec<Line>) {
+    if let Some(r) = &c.richsync {
+        let lines = lines_from_richsync(r);
+        if !lines.is_empty() {
+            return (true, lines);
+        }
+    }
+    if let Some(s) = &c.synced {
+        let lines: Vec<Line> = parse_lrc(s)
+            .into_iter()
+            .map(|(t, text, words)| Line { t, text, roman: None, trans: None, words })
+            .collect();
+        if !lines.is_empty() {
+            return (true, lines);
+        }
+    }
+    if c.instrumental && c.plain.is_none() {
+        return (false, vec![Line { t: -1.0, text: "♪ Instrumental ♪".into(), ..Default::default() }]);
+    }
+    let lines = c
+        .plain
+        .as_deref()
+        .unwrap_or("")
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| Line { t: -1.0, text: l.to_string(), ..Default::default() })
+        .collect();
+    (false, lines)
+}
+
+pub fn emit_lyrics(app: &AppHandle, sh: &Shared, p: LyricsPayload) {
+    *sh.lyrics.lock().unwrap() = p.clone();
+    let _ = app.emit("lyrics", p);
+}
+
+fn cache_path(sh: &Shared, t: &Track) -> std::path::PathBuf {
+    sh.data_dir.join("cache").join(format!("{}.json", t.key))
+}
+
+pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
+    emit_lyrics(
+        &app,
+        &sh,
+        LyricsPayload { track_id: t.id.clone(), status: "loading".into(), ..Default::default() },
+    );
+
+    let path = cache_path(&sh, &t);
+    let mut cands: Vec<Candidate> = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+
+    if cands.is_empty() {
+        cands = lrclib(&sh.http, &t).await;
+        let karaoke = sh.settings.lock().unwrap().karaoke;
+        let has_synced = cands.iter().any(|c| c.synced.is_some());
+        // Musixmatch: fallback when LRCLib has nothing synced, or for word timings (karaoke).
+        if !has_synced || karaoke {
+            if let Some(m) = crate::musixmatch::fetch(&sh, &t, karaoke).await {
+                if m.richsync.is_some() || !has_synced {
+                    cands.insert(0, m);
+                } else {
+                    cands.push(m);
+                }
+            }
+        }
+        if !cands.is_empty() {
+            if let Ok(s) = serde_json::to_string(&cands) {
+                let _ = std::fs::write(&path, s);
+            }
+        }
+    }
+
+    if sh.current_track_id().as_deref() != Some(t.id.as_str()) {
+        return; // song changed while we were searching
+    }
+    {
+        let mut g = sh.candidates.lock().unwrap();
+        g.track_id = t.id.clone();
+        g.list = cands;
+        g.index = 0;
+    }
+    apply_candidate(app, sh, t.id, 0).await;
+}
+
+pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, idx: usize) {
+    let picked = {
+        let g = sh.candidates.lock().unwrap();
+        if g.track_id != track_id {
+            return;
+        }
+        g.list.get(idx).cloned().map(|c| (c, g.list.len()))
+    };
+    let Some((cand, count)) = picked else {
+        emit_lyrics(
+            &app,
+            &sh,
+            LyricsPayload { track_id, status: "none".into(), ..Default::default() },
+        );
+        return;
+    };
+
+    let (synced, lines) = build_lines(&cand);
+    let mut payload = LyricsPayload {
+        track_id: track_id.clone(),
+        status: if lines.is_empty() { "none".into() } else { "ok".into() },
+        provider: cand.provider.clone(),
+        label: cand.label.clone(),
+        lang: None,
+        synced,
+        lines,
+        candidate_index: idx,
+        candidate_count: count,
+        offset: sh.current_track().filter(|t| t.id == track_id).map(|t| sh.offset_for(&t.key)).unwrap_or(0.0),
+    };
+    emit_lyrics(&app, &sh, payload.clone());
+
+    let settings = sh.settings.lock().unwrap().clone();
+    if payload.lines.is_empty() || !(settings.romanize || settings.translate) {
+        return;
+    }
+    let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
+    let Ok(e) = crate::enrich::run(&sh.http, &texts, &settings).await else { return };
+
+    let still_current = {
+        let cur = sh.lyrics.lock().unwrap();
+        cur.track_id == track_id && cur.candidate_index == idx
+    };
+    if !still_current {
+        return;
+    }
+    for (i, line) in payload.lines.iter_mut().enumerate() {
+        line.roman = e.roman.get(i).cloned().flatten();
+        line.trans = e.trans.get(i).cloned().flatten();
+    }
+    payload.lang = e.lang;
+    emit_lyrics(&app, &sh, payload);
+}
+
+/// Cycle to the next lyrics match for the current song ("wrong lyrics" button).
+pub fn next_candidate(app: &AppHandle, sh: &Arc<Shared>) {
+    let next = {
+        let mut g = sh.candidates.lock().unwrap();
+        if g.list.len() < 2 {
+            return;
+        }
+        g.index = (g.index + 1) % g.list.len();
+        let c = &g.list[g.index];
+        let _ = app.emit("toast", format!("Lyrics match {}/{} · {}", g.index + 1, g.list.len(), c.label));
+        (g.track_id.clone(), g.index)
+    };
+    let (app, sh) = (app.clone(), sh.clone());
+    tauri::async_runtime::spawn(async move { apply_candidate(app, sh, next.0, next.1).await });
+}
+
+/// Re-run romanize/translate for whatever is showing (after a settings change).
+pub fn refresh_current(app: &AppHandle, sh: &Arc<Shared>) {
+    let cur = {
+        let g = sh.candidates.lock().unwrap();
+        (g.track_id.clone(), g.index)
+    };
+    if cur.0.is_empty() {
+        return;
+    }
+    let (app, sh) = (app.clone(), sh.clone());
+    tauri::async_runtime::spawn(async move { apply_candidate(app, sh, cur.0, cur.1).await });
+}
+
+/// Shift lyrics timing for the current song. `delta == 0.0` resets.
+pub fn nudge_offset(app: &AppHandle, sh: &Arc<Shared>, delta: f64) {
+    let Some(t) = sh.current_track() else { return };
+    let value = {
+        let mut map = sh.offsets.lock().unwrap();
+        let v = if delta == 0.0 {
+            0.0
+        } else {
+            ((map.get(&t.key).copied().unwrap_or(0.0) + delta) * 100.0).round() / 100.0
+        };
+        if v == 0.0 {
+            map.remove(&t.key);
+        } else {
+            map.insert(t.key.clone(), v);
+        }
+        v
+    };
+    sh.save_offsets();
+    let payload = {
+        let mut l = sh.lyrics.lock().unwrap();
+        if l.track_id == t.id {
+            l.offset = value;
+            Some(l.clone())
+        } else {
+            None
+        }
+    };
+    if let Some(p) = payload {
+        let _ = app.emit("lyrics", p);
+    }
+    let _ = app.emit("toast", format!("Lyrics offset {:+.2} s", value));
+}

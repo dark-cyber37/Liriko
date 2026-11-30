@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Liriko Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <img src="icon.png" alt="">
+    <div><h1>Liriko</h1><p>Floating lyrics settings</p></div>
+  </header>
+
+  <section>
+    <h2>Look</h2>
+    <label class="row"><span>Text size</span><input type="range" data-key="fontScale" min="0.6" max="2.5" step="0.05"><output data-for="fontScale"></output></label>
+    <label class="row"><span>Outline / shadow</span><input type="range" data-key="outline" min="0" max="2" step="0.1"><output data-for="outline"></output></label>
+    <label class="row"><span>Text color</span><input type="color" data-key="textColor"></label>
+    <label class="row"><span>Accent from album art</span><input type="checkbox" data-key="artColors"></label>
+    <label class="row"><span>Show next line</span><input type="checkbox" data-key="showNext"></label>
+    <label class="row"><span>Mini-window mode</span><input type="checkbox" data-key="miniMode"></label>
+  </section>
+
+  <section>
+    <h2>Lyrics</h2>
+    <label class="row"><span>Word-by-word (karaoke)</span><input type="checkbox" data-key="karaoke"></label>
+    <label class="row"><span>Romanization</span><input type="checkbox" data-key="romanize"></label>
+    <label class="row"><span>English translation</span><input type="checkbox" data-key="translate"></label>
+    <label class="row col"><span>Don't translate these languages <small>(codes, comma separated)</small></span>
+      <input type="text" id="excluded" placeholder="en, id"></label>
+    <div class="row"><span>Timing for this song</span>
+      <div class="btns">
+        <button data-offset="-0.25">−0.25 s</button>
+        <output id="offset">0.00 s</output>
+        <button data-offset="0.25">+0.25 s</button>
+        <button data-offset="0">Reset</button>
+      </div>
+    </div>
+    <div class="row"><span>Wrong lyrics?</span><div class="btns"><button id="next">Try next match</button></div></div>
+  </section>
+
+  <section>
+    <h2>Window</h2>
+    <label class="row"><span>Hide when mouse is over lyrics</span><input type="checkbox" data-key="hoverHide"></label>
+    <label class="row"><span>Always on top</span><input type="checkbox" data-key="alwaysOnTop"></label>
+    <label class="row"><span>Start with Windows</span><input type="checkbox" data-key="autostart"></label>
+    <div class="row col"><span>Position on current monitor</span>
+      <div class="btns grid">
+        <button data-preset="top-left">↖ Top left</button>
+        <button data-preset="top-center">↑ Top</button>
+        <button data-preset="top-right">↗ Top right</button>
+        <button data-preset="bottom-left">↙ Bottom left</button>
+        <button data-preset="bottom-center">↓ Bottom</button>
+        <button data-preset="bottom-right">↘ Bottom right</button>
+      </div>
+    </div>
+    <div class="row col"><span>Move to monitor</span><div class="btns" id="monitors"></div></div>
+  </section>
+
+  <section>
+    <h2>Hotkeys</h2>
+    <table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>Show / hide lyrics</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd></td><td>Unlock / lock window</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd></td><td>Mini-window mode</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Next lyrics match</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd></td><td>Lyrics earlier / later (0.25 s)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd></td><td>Reset timing</td></tr>
+    </table>
+  </section>
+  <script src="settings.js"></script>
+</body>
+</html>

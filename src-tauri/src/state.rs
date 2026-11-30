@@ -1,0 +1,226 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::menu::CheckMenuItem;
+use tauri::Wry;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct WinRect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub hover_hide: bool,
+    pub romanize: bool,
+    pub translate: bool,
+    pub karaoke: bool,
+    pub always_on_top: bool,
+    pub paused: bool,
+    pub mini_mode: bool,
+    pub autostart: bool,
+    pub show_next: bool,
+    pub art_colors: bool,
+    pub font_scale: f64,
+    pub outline: f64,
+    pub text_color: String,
+    pub excluded_langs: Vec<String>,
+    pub window: Option<WinRect>,
+    pub mini_window: Option<WinRect>,
+    /// Unlocked window (drag/resize). Never persisted as true.
+    pub move_mode: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            hover_hide: true,
+            romanize: true,
+            translate: true,
+            karaoke: true,
+            always_on_top: true,
+            paused: false,
+            mini_mode: false,
+            autostart: false,
+            show_next: true,
+            art_colors: true,
+            font_scale: 1.0,
+            outline: 1.0,
+            text_color: "#ffffff".into(),
+            excluded_langs: vec!["en".into(), "id".into()],
+            window: None,
+            mini_window: None,
+            move_mode: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Track {
+    pub id: String,
+    /// Song key (artist + title), shared by all players: used for cache and offsets.
+    pub key: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub source_app: String,
+    pub duration_sec: f64,
+    pub elapsed_sec: f64,
+    pub sampled_at_ms: i64,
+    pub playing: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct Word {
+    pub t: f64,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Line {
+    /// Start time in seconds (-1 for unsynced lyrics).
+    pub t: f64,
+    pub text: String,
+    pub roman: Option<String>,
+    pub trans: Option<String>,
+    /// Word/syllable timings when the source has them.
+    pub words: Option<Vec<Word>>,
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsPayload {
+    pub track_id: String,
+    /// "idle" | "loading" | "ok" | "none"
+    pub status: String,
+    pub provider: String,
+    pub label: String,
+    pub lang: Option<String>,
+    pub synced: bool,
+    pub lines: Vec<Line>,
+    pub candidate_index: usize,
+    pub candidate_count: usize,
+    /// Per-song timing offset in seconds (+ = lyrics later).
+    pub offset: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Candidate {
+    pub provider: String,
+    pub label: String,
+    pub synced: Option<String>,
+    pub plain: Option<String>,
+    /// Musixmatch richsync JSON (word timings).
+    pub richsync: Option<String>,
+    pub duration: f64,
+    pub instrumental: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtPayload {
+    pub track_id: String,
+    pub url: String,
+}
+
+#[derive(Default)]
+pub struct Candidates {
+    pub track_id: String,
+    pub list: Vec<Candidate>,
+    pub index: usize,
+}
+
+pub struct MxmSession {
+    pub token: String,
+    pub expires_ms: i64,
+    pub cookie: String,
+}
+
+impl Default for MxmSession {
+    fn default() -> Self {
+        Self { token: String::new(), expires_ms: 0, cookie: "x-mxm-user-id=".into() }
+    }
+}
+
+pub struct TrayItems {
+    pub move_mode: CheckMenuItem<Wry>,
+    pub mini_mode: CheckMenuItem<Wry>,
+    pub hover_hide: CheckMenuItem<Wry>,
+    pub romanize: CheckMenuItem<Wry>,
+    pub translate: CheckMenuItem<Wry>,
+    pub karaoke: CheckMenuItem<Wry>,
+    pub always_on_top: CheckMenuItem<Wry>,
+    pub paused: CheckMenuItem<Wry>,
+    pub autostart: CheckMenuItem<Wry>,
+}
+
+pub struct Shared {
+    pub settings: Mutex<Settings>,
+    pub track: Mutex<Option<Track>>,
+    pub lyrics: Mutex<LyricsPayload>,
+    pub candidates: Mutex<Candidates>,
+    pub art: Mutex<Option<ArtPayload>>,
+    pub offsets: Mutex<HashMap<String, f64>>,
+    pub mxm: Mutex<MxmSession>,
+    /// Lyrics box in CSS px inside the window: x, y, w, h.
+    pub hit_rect: Mutex<Option<(f64, f64, f64, f64)>>,
+    pub tray: Mutex<Option<TrayItems>>,
+    pub http: reqwest::Client,
+    pub data_dir: PathBuf,
+}
+
+impl Shared {
+    pub fn load_settings(data_dir: &PathBuf) -> Settings {
+        let mut s: Settings = std::fs::read_to_string(data_dir.join("settings.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        s.move_mode = false;
+        if !(0.5..=3.0).contains(&s.font_scale) {
+            s.font_scale = 1.0;
+        }
+        s
+    }
+
+    pub fn save_settings(&self) {
+        let mut s = self.settings.lock().unwrap().clone();
+        s.move_mode = false;
+        if let Ok(text) = serde_json::to_string_pretty(&s) {
+            let _ = std::fs::write(self.data_dir.join("settings.json"), text);
+        }
+    }
+
+    pub fn load_offsets(data_dir: &PathBuf) -> HashMap<String, f64> {
+        std::fs::read_to_string(data_dir.join("offsets.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_offsets(&self) {
+        let map = self.offsets.lock().unwrap().clone();
+        if let Ok(text) = serde_json::to_string_pretty(&map) {
+            let _ = std::fs::write(self.data_dir.join("offsets.json"), text);
+        }
+    }
+
+    pub fn current_track(&self) -> Option<Track> {
+        self.track.lock().unwrap().clone()
+    }
+
+    pub fn current_track_id(&self) -> Option<String> {
+        self.track.lock().unwrap().as_ref().map(|t| t.id.clone())
+    }
+
+    pub fn offset_for(&self, key: &str) -> f64 {
+        self.offsets.lock().unwrap().get(key).copied().unwrap_or(0.0)
+    }
+}

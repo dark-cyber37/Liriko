@@ -1,0 +1,254 @@
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Stable 64-bit FNV-1a hash as hex (used for track ids and cache file names).
+pub fn fnv_hex(s: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", h)
+}
+
+/// Remove (...) and [...] groups.
+pub fn strip_brackets(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0i32;
+    for c in s.chars() {
+        match c {
+            '(' | '[' | '（' | '【' => depth += 1,
+            ')' | ']' | '）' | '】' => {
+                if depth > 0 {
+                    depth -= 1
+                } else {
+                    out.push(c)
+                }
+            }
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Lowercase, drop brackets / "feat." parts / punctuation, collapse spaces.
+pub fn normalize_text(s: &str) -> String {
+    let lower = strip_brackets(&s.to_lowercase())
+        .replace(['\u{2018}', '\u{2019}'], "'")
+        .replace(['\u{201c}', '\u{201d}'], "\"");
+    let mut cut = lower.as_str();
+    for marker in [" feat.", " feat ", " ft.", " ft ", " featuring "] {
+        if let Some(i) = cut.find(marker) {
+            cut = &cut[..i];
+        }
+    }
+    let cleaned: String = cut
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' })
+        .collect();
+    cleaned.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn jaro_winkler(a: &str, b: &str) -> f64 {
+    if a == b {
+        return 1.0;
+    }
+    let s1: Vec<char> = a.chars().collect();
+    let s2: Vec<char> = b.chars().collect();
+    if s1.is_empty() || s2.is_empty() {
+        return 0.0;
+    }
+    let window = (s1.len().max(s2.len()) / 2).saturating_sub(1);
+    let mut m1 = vec![false; s1.len()];
+    let mut m2 = vec![false; s2.len()];
+    let mut matches = 0usize;
+    for i in 0..s1.len() {
+        let start = i.saturating_sub(window);
+        let end = (i + window + 1).min(s2.len());
+        for j in start..end {
+            if m2[j] || s1[i] != s2[j] {
+                continue;
+            }
+            m1[i] = true;
+            m2[j] = true;
+            matches += 1;
+            break;
+        }
+    }
+    if matches == 0 {
+        return 0.0;
+    }
+    let mut trans = 0usize;
+    let mut k = 0usize;
+    for i in 0..s1.len() {
+        if !m1[i] {
+            continue;
+        }
+        while !m2[k] {
+            k += 1;
+        }
+        if s1[i] != s2[k] {
+            trans += 1;
+        }
+        k += 1;
+    }
+    let m = matches as f64;
+    let jaro = (m / s1.len() as f64 + m / s2.len() as f64 + (m - trans as f64 / 2.0) / m) / 3.0;
+    let mut prefix = 0;
+    for i in 0..4.min(s1.len()).min(s2.len()) {
+        if s1[i] != s2[i] {
+            break;
+        }
+        prefix += 1;
+    }
+    jaro + prefix as f64 * 0.1 * (1.0 - jaro)
+}
+
+pub fn artist_match(req: &str, cand: &str) -> bool {
+    let (a, b) = (normalize_text(req), normalize_text(cand));
+    if a.is_empty() || b.is_empty() {
+        return a.is_empty();
+    }
+    if a == b || a.contains(&b) || b.contains(&a) {
+        return true;
+    }
+    let bt: Vec<&str> = b.split(' ').collect();
+    if a.split(' ').any(|t| t.len() > 1 && bt.contains(&t)) {
+        return true;
+    }
+    jaro_winkler(&a, &b) >= 0.82
+}
+
+pub fn title_match(req: &str, cand: &str) -> bool {
+    let (a, b) = (normalize_text(req), normalize_text(cand));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b || a.contains(&b) || b.contains(&a) {
+        return true;
+    }
+    jaro_winkler(&a, &b) >= 0.88
+}
+
+pub fn duration_match(req: f64, cand: f64) -> bool {
+    req <= 0.0 || cand <= 0.0 || (req - cand).abs() <= 20.0
+}
+
+pub fn is_browser(source_app: &str) -> bool {
+    let s = source_app.to_lowercase();
+    ["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "iexplore", "browser"]
+        .iter()
+        .any(|b| s.contains(b))
+}
+
+/// Clean up titles coming from browsers / YouTube ("Artist - Title (Official Video)").
+pub fn clean_track(title: &str, artist: &str, browser: bool) -> (String, String) {
+    let mut artist = artist.trim().trim_end_matches(" - Topic").trim().to_string();
+    for suffix in ["VEVO", "Vevo", "Official"] {
+        if let Some(a) = artist.strip_suffix(suffix) {
+            artist = a.trim().to_string();
+        }
+    }
+    let mut title = title.trim().to_string();
+    if browser {
+        title = strip_brackets(&title);
+        if let Some(i) = title.find(" | ") {
+            title.truncate(i);
+        }
+        for sep in [" - ", " – ", " — "] {
+            if let Some(i) = title.find(sep) {
+                let left = title[..i].trim().to_string();
+                let right = title[i + sep.len()..].trim().to_string();
+                if !left.is_empty() && !right.is_empty() {
+                    artist = left;
+                    title = right;
+                }
+                break;
+            }
+        }
+        title = title
+            .replace("Official Music Video", "")
+            .replace("Official Video", "")
+            .replace("Lyric Video", "")
+            .replace("Official Audio", "");
+    }
+    (
+        title.split_whitespace().collect::<Vec<_>>().join(" "),
+        artist.split_whitespace().collect::<Vec<_>>().join(" "),
+    )
+}
+
+/// Revised Romanization of Hangul, syllable by syllable (no sound-change rules).
+pub fn romanize_hangul(s: &str) -> String {
+    const INI: [&str; 19] = [
+        "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h",
+    ];
+    const MED: [&str; 21] = [
+        "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu",
+        "eu", "ui", "i",
+    ];
+    const FIN: [&str; 28] = [
+        "", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l", "p", "l", "m", "p", "p", "t", "t",
+        "ng", "t", "t", "k", "t", "p", "t",
+    ];
+    let mut out = String::new();
+    for c in s.chars() {
+        let cp = c as u32;
+        if (0xAC00..=0xD7A3).contains(&cp) {
+            let idx = cp - 0xAC00;
+            let (i, m, f) = ((idx / 588) as usize, ((idx % 588) / 28) as usize, (idx % 28) as usize);
+            out.push_str(INI[i]);
+            out.push_str(MED[m]);
+            out.push_str(FIN[f]);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+pub fn has_hangul(s: &str) -> bool {
+    s.chars().any(|c| (0xAC00..=0xD7A3).contains(&(c as u32)))
+}
+
+pub fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+pub fn sniff_image_mime(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G']) {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if b.len() > 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if b.starts_with(b"BM") {
+        Some("image/bmp")
+    } else {
+        None
+    }
+}
+
+/// Song key used for cache files and per-song offsets.
+pub fn song_key(artist: &str, title: &str) -> String {
+    fnv_hex(&format!("{}|{}", normalize_text(artist), normalize_text(title)))
+}
