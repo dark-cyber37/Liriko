@@ -241,6 +241,7 @@ fn build_lines(c: &Candidate) -> (bool, Vec<Line>) {
 pub fn emit_lyrics(app: &AppHandle, sh: &Shared, p: LyricsPayload) {
     *sh.lyrics.lock().unwrap() = p.clone();
     let _ = app.emit("lyrics", p);
+    crate::refresh_tray(app, sh);
 }
 
 fn cache_path(sh: &Shared, t: &Track) -> std::path::PathBuf {
@@ -326,7 +327,7 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     emit_lyrics(&app, &sh, payload.clone());
 
     let settings = sh.settings.lock().unwrap().clone();
-    if payload.lines.is_empty() || !(settings.romanize || settings.translate) {
+    if payload.lines.is_empty() || !(settings.romanize || settings.translate || settings.latin_first) {
         return;
     }
     let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
@@ -376,23 +377,16 @@ pub fn refresh_current(app: &AppHandle, sh: &Arc<Shared>) {
     tauri::async_runtime::spawn(async move { apply_candidate(app, sh, cur.0, cur.1).await });
 }
 
-/// Shift lyrics timing for the current song. `delta == 0.0` resets.
-pub fn nudge_offset(app: &AppHandle, sh: &Arc<Shared>, delta: f64) {
-    let Some(t) = sh.current_track() else { return };
-    let value = {
+/// Store a timing offset for a song and push it to the UI.
+fn set_offset(app: &AppHandle, sh: &Arc<Shared>, t: &Track, value: f64) {
+    {
         let mut map = sh.offsets.lock().unwrap();
-        let v = if delta == 0.0 {
-            0.0
-        } else {
-            ((map.get(&t.key).copied().unwrap_or(0.0) + delta) * 100.0).round() / 100.0
-        };
-        if v == 0.0 {
+        if value == 0.0 {
             map.remove(&t.key);
         } else {
-            map.insert(t.key.clone(), v);
+            map.insert(t.key.clone(), value);
         }
-        v
-    };
+    }
     sh.save_offsets();
     let payload = {
         let mut l = sh.lyrics.lock().unwrap();
@@ -406,5 +400,50 @@ pub fn nudge_offset(app: &AppHandle, sh: &Arc<Shared>, delta: f64) {
     if let Some(p) = payload {
         let _ = app.emit("lyrics", p);
     }
+}
+
+/// Shift lyrics timing for the current song. `delta == 0.0` resets.
+pub fn nudge_offset(app: &AppHandle, sh: &Arc<Shared>, delta: f64) {
+    let Some(t) = sh.current_track() else { return };
+    let value = if delta == 0.0 {
+        0.0
+    } else {
+        ((sh.offset_for(&t.key) + delta) * 100.0).round() / 100.0
+    };
+    set_offset(app, sh, &t, value);
     let _ = app.emit("toast", format!("Lyrics offset {:+.2} s", value));
+}
+
+/// "Tap to sync": the user taps right when a line starts being sung.
+/// The nearest line is lined up with this moment.
+pub fn tap_sync(app: &AppHandle, sh: &Arc<Shared>) {
+    let Some(t) = sh.current_track() else { return };
+    let raw = t.elapsed_sec
+        + if t.playing { (util::now_ms() - t.sampled_at_ms) as f64 / 1000.0 } else { 0.0 };
+    let best = {
+        let l = sh.lyrics.lock().unwrap();
+        if l.track_id != t.id || !l.synced {
+            None
+        } else {
+            l.lines
+                .iter()
+                .filter(|x| !x.text.is_empty())
+                .map(|x| (x.t, x.text.clone()))
+                .min_by(|a, b| {
+                    (a.0 - raw).abs().partial_cmp(&(b.0 - raw).abs()).unwrap_or(std::cmp::Ordering::Equal)
+                })
+        }
+    };
+    let Some((line_t, text)) = best else {
+        let _ = app.emit("toast", "Tap sync needs synced lyrics");
+        return;
+    };
+    if (line_t - raw).abs() > 8.0 {
+        let _ = app.emit("toast", "No line near this moment. Tap right as a line starts.");
+        return;
+    }
+    let value = ((raw - line_t) * 100.0).round() / 100.0;
+    set_offset(app, sh, &t, value);
+    let short: String = text.chars().take(28).collect();
+    let _ = app.emit("toast", format!("Synced to \u{201c}{short}\u{201d} ({:+.2} s)", value));
 }

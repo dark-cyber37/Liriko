@@ -25,16 +25,26 @@
     return null;
   }
 
+  // What to show for a line: original script, or Latin letters first when asked.
+  function view(line, o) {
+    if (!line) return { text: "", sub: "", words: null, latin: false };
+    if (o.latinFirst && line.roman) {
+      return { text: line.roman, sub: o.romanize ? line.text || "" : "", words: null, latin: true };
+    }
+    return { text: line.text || "", sub: o.romanize ? line.roman || "" : "", words: line.words, latin: false };
+  }
+
   // Word tokens with start/end times. Real timings when present, otherwise spread over the line.
-  function tokensFor(lyr, i) {
+  function tokensFor(lyr, i, v) {
     const L = lyr.lines;
     const line = L[i];
-    const text = line.text || "";
+    v = v || { text: line.text, words: line.words };
+    const text = v.text || "";
     if (!text) return [];
     const nextT = i + 1 < L.length ? L[i + 1].t : line.t + 5;
     let toks;
-    if (line.words && line.words.length) {
-      toks = line.words.map((w) => ({ text: w.text, t: w.t }));
+    if (v.words && v.words.length) {
+      toks = v.words.map((w) => ({ text: w.text, t: w.t }));
     } else {
       const parts = /\s/.test(text.trim()) ? text.match(/\S+\s*/g) : Array.from(text);
       const total = parts.reduce((n, p) => n + p.trim().length, 0) || 1;
@@ -123,28 +133,30 @@
 
     render(lyr, e, idx, o) {
       const { text: tEl, roman: rEl, trans: trEl, next: nEl, gap: gEl } = this.els;
-      let text = "", roman = "", trans = "", next = "";
+      let text = "", roman = "", trans = "", next = "", cv = null;
       if (o.placeholder) {
         text = o.placeholder[0]; next = o.placeholder[1] || "";
       } else if (idx < 0) {
-        next = nextNonEmpty(lyr, -1)?.text || "";
+        next = view(nextNonEmpty(lyr, -1), o).text;
       } else {
         const line = lyr.lines[idx];
-        text = line.text || (lyr.synced ? "♪" : "");
-        if (o.romanize) roman = line.roman || "";
+        cv = view(line, o);
+        text = cv.text || (lyr.synced ? "♪" : "");
+        roman = cv.sub;
         if (o.translate) trans = line.trans || "";
-        next = nextNonEmpty(lyr, idx)?.text || "";
+        next = view(nextNonEmpty(lyr, idx), o).text;
       }
-      const karaoke = o.karaoke && lyr.synced && idx >= 0 && !o.placeholder && lyr.lines[idx].text;
+      const karaoke = o.karaoke && lyr.synced && idx >= 0 && !o.placeholder && cv && cv.text;
       const key = `${idx}\u0000${text}\u0000${roman}\u0000${trans}\u0000${karaoke ? 1 : 0}`;
       if (key !== this.key) {
         const lineChanged = this.key.split("\u0000")[0] !== String(idx);
         if (lineChanged && o.animate !== false && text !== this.shown) this.ghost();
         this.key = key;
         this.shown = text;
-        if (karaoke) this.tokens = fillSpans(tEl, tokensFor(lyr, idx));
+        if (karaoke) this.tokens = fillSpans(tEl, tokensFor(lyr, idx, cv));
         else { this.tokens = []; tEl.textContent = text; }
         rEl.textContent = roman;
+        rEl.classList.toggle("orig", !!(cv && cv.latin));
         trEl.textContent = trans;
         if (lineChanged && o.onLineChange && text) o.onLineChange();
       }
@@ -197,9 +209,11 @@
         const rm = document.createElement("div"); rm.className = "roman";
         const tr = document.createElement("div"); tr.className = "trans";
         let tokens = [];
-        if (o.karaoke && lyr.synced && line.text) tokens = fillSpans(tx, tokensFor(lyr, i));
-        else tx.textContent = line.text || (lyr.synced ? "♪" : "");
-        rm.textContent = o.romanize ? line.roman || "" : "";
+        const v = view(line, o);
+        if (o.karaoke && lyr.synced && v.text) tokens = fillSpans(tx, tokensFor(lyr, i, v));
+        else tx.textContent = v.text || (lyr.synced ? "♪" : "");
+        rm.textContent = v.sub;
+        rm.classList.toggle("orig", v.latin);
         tr.textContent = o.translate ? line.trans || "" : "";
         el.append(tx, rm, tr);
         this.col.appendChild(el);
@@ -210,7 +224,7 @@
     }
 
     render(lyr, e, idx, o) {
-      const key = [o.karaoke, o.romanize, o.translate, (lyr.lines || []).length].join("|");
+      const key = [o.karaoke, o.romanize, o.translate, o.latinFirst, (lyr.lines || []).length].join("|");
       if (this.src !== lyr || this.buildKey !== key) {
         this.src = lyr; this.buildKey = key;
         this.build(lyr, o);

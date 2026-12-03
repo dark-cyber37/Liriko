@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
 use std::sync::Mutex;
 use tauri::menu::CheckMenuItem;
 use tauri::Wry;
@@ -45,6 +46,8 @@ pub struct Settings {
     pub backdrop: bool,
     /// Hide the overlay after this many seconds without music (0 = never).
     pub idle_hide_secs: u32,
+    /// Show romanized (Latin) text as the main line, original script small underneath.
+    pub latin_first: bool,
     pub excluded_langs: Vec<String>,
     pub window: Option<WinRect>,
     pub mini_window: Option<WinRect>,
@@ -76,6 +79,7 @@ impl Default for Settings {
             spacious: false,
             backdrop: false,
             idle_hide_secs: 30,
+            latin_first: false,
             excluded_langs: vec!["en".into(), "id".into()],
             window: None,
             mini_window: None,
@@ -182,6 +186,7 @@ pub struct TrayItems {
     pub translate: CheckMenuItem<Wry>,
     pub karaoke: CheckMenuItem<Wry>,
     pub stage: CheckMenuItem<Wry>,
+    pub latin: CheckMenuItem<Wry>,
     pub always_on_top: CheckMenuItem<Wry>,
     pub paused: CheckMenuItem<Wry>,
     pub autostart: CheckMenuItem<Wry>,
@@ -198,6 +203,8 @@ pub struct Shared {
     /// Lyrics box in CSS px inside the window: x, y, w, h.
     pub hit_rect: Mutex<Option<(f64, f64, f64, f64)>>,
     pub tray: Mutex<Option<TrayItems>>,
+    /// Last time the overlay window was moved (for snap-to-edges after a drag).
+    pub last_move: Mutex<Option<Instant>>,
     pub http: reqwest::Client,
     pub data_dir: PathBuf,
 }

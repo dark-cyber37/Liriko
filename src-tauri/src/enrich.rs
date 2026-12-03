@@ -101,7 +101,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], s: &Settings) -> Resu
     let base = code.split('-').next().unwrap_or("").to_string();
     let want_trans = s.translate && !base.is_empty() && base != "en" && !s.excluded_langs.iter().any(|e| e.eq_ignore_ascii_case(&base));
     let roman_lang = matches!(base.as_str(), "ja" | "ko" | "zh" | "ru" | "uk" | "el" | "th" | "hi" | "ar" | "fa" | "he");
-    let want_roman = s.romanize && roman_lang;
+    let want_roman = (s.romanize || s.latin_first) && roman_lang;
 
     for (i, text) in texts.iter().enumerate() {
         let key = text.trim();

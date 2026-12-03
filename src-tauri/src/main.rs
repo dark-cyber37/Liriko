@@ -4,6 +4,7 @@ mod enrich;
 mod hover;
 mod lyrics;
 mod musixmatch;
+mod screen;
 mod smtc;
 mod state;
 mod tray;
@@ -12,7 +13,7 @@ mod util;
 use state::{Candidates, LyricsPayload, MxmSession, Settings, Shared, WinRect};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -21,7 +22,12 @@ const INSTANCE_PORT: u16 = 47613;
 const NORMAL_SIZE: (f64, f64) = (900.0, 190.0);
 const MINI_SIZE: (f64, f64) = (460.0, 150.0);
 
-const HOTKEYS: [(Code, &str); 9] = [
+const TRAY_ON: &[u8] = include_bytes!("../icons/tray-on.png");
+const TRAY_OFF: &[u8] = include_bytes!("../icons/tray-off.png");
+const TRAY_HIDDEN: &[u8] = include_bytes!("../icons/tray-hidden.png");
+
+const HOTKEYS: [(Code, &str); 10] = [
+    (Code::KeyT, "tap"),
     (Code::KeyK, "stage"),
     (Code::KeyA, "align"),
     (Code::KeyL, "toggle"),
@@ -67,6 +73,32 @@ fn set_autostart(on: bool) {
         vec!["delete".into(), key, "/v".into(), "Liriko".into(), "/f".into()]
     };
     let _ = std::process::Command::new("reg").args(&args).creation_flags(CREATE_NO_WINDOW).status();
+}
+
+/// Tray icon + tooltip follow the state: lyrics showing, none found, or hidden.
+pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
+    let Some(tray) = app.tray_by_id("liriko") else { return };
+    let paused = sh.settings.lock().unwrap().paused;
+    let (status, label) = {
+        let l = sh.lyrics.lock().unwrap();
+        (l.status.clone(), l.label.clone())
+    };
+    let title = sh.current_track().map(|t| t.title).unwrap_or_default();
+    let (icon, tip): (&[u8], String) = if paused {
+        (TRAY_HIDDEN, "Liriko: lyrics hidden (Ctrl+Alt+L to show)".into())
+    } else {
+        match status.as_str() {
+            "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
+            "loading" => (TRAY_ON, format!("Liriko: looking for lyrics for {title}")),
+            "none" => (TRAY_OFF, format!("Liriko: no lyrics found for {title}")),
+            _ => (TRAY_OFF, "Liriko: waiting for music".into()),
+        }
+    };
+    if let Ok(img) = tauri::image::Image::from_bytes(icon) {
+        let _ = tray.set_icon(Some(img));
+    }
+    let tip: String = tip.chars().take(120).collect();
+    let _ = tray.set_tooltip(Some(tip));
 }
 
 pub fn toggle_layout(s: &mut Settings) {
@@ -151,26 +183,23 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
     sh.save_settings();
     let current = sh.settings.lock().unwrap().clone();
     tray::sync(sh, &current);
+    refresh_tray(app, sh);
     let _ = app.emit("settings", &current);
 
-    if old.romanize != new.romanize || old.translate != new.translate || old.excluded_langs != new.excluded_langs {
+    if old.romanize != new.romanize
+        || old.translate != new.translate
+        || old.latin_first != new.latin_first
+        || old.excluded_langs != new.excluded_langs
+    {
         lyrics::refresh_current(app, sh);
     }
 }
 
 fn place_on(win: &WebviewWindow, mon: &tauri::Monitor, preset: &str) {
-    let (mx, my) = (mon.position().x, mon.position().y);
-    let (mw, mh) = (mon.size().width as i32, mon.size().height as i32);
-    let Ok(ws) = win.outer_size() else { return };
-    let (w, h) = (ws.width as i32, ws.height as i32);
-    let margin = (60.0 * mon.scale_factor()) as i32;
-    let x = match preset {
-        "bottom-left" | "top-left" => mx + margin,
-        "bottom-right" | "top-right" => mx + mw - w - margin,
-        _ => mx + (mw - w) / 2,
-    };
-    let y = if preset.starts_with("top") { my + margin } else { my + mh - h - margin };
-    let _ = win.set_position(PhysicalPosition::new(x, y));
+    let p = mon.position();
+    let s = mon.size();
+    let center = (p.x + s.width as i32 / 2, p.y + s.height as i32 / 2);
+    screen::place(win, center, preset);
 }
 
 pub fn move_to_monitor(app: &AppHandle, sh: &Arc<Shared>, index: usize) {
@@ -224,6 +253,7 @@ fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
             .into()
         }),
         "next" => lyrics::next_candidate(app, sh),
+        "tap" => lyrics::tap_sync(app, sh),
         "earlier" => lyrics::nudge_offset(app, sh, -0.25),
         "later" => lyrics::nudge_offset(app, sh, 0.25),
         "reset_offset" => lyrics::nudge_offset(app, sh, 0.0),
@@ -329,6 +359,11 @@ fn set_move_mode(app: AppHandle, sh: State<'_, Arc<Shared>>, on: bool) {
 }
 
 #[tauri::command]
+fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
+    lyrics::tap_sync(&app, sh.inner());
+}
+
+#[tauri::command]
 fn lock_window(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     update_settings(&app, sh.inner(), |s| s.move_mode = false);
 }
@@ -366,6 +401,7 @@ fn main() {
                 mxm: Mutex::new(MxmSession::default()),
                 hit_rect: Mutex::new(None),
                 tray: Mutex::new(None),
+                last_move: Mutex::new(None),
                 http,
                 data_dir,
             });
@@ -384,8 +420,9 @@ fn main() {
             }
 
             tray::build(&handle, sh.clone())?;
+            refresh_tray(&handle, &sh);
 
-            // Global hotkeys: Ctrl+Alt + K/A/L/U/M/N/←/→/0
+            // Global hotkeys: Ctrl+Alt + T/K/A/L/U/M/N/←/→/0
             let mods = Modifiers::CONTROL | Modifiers::ALT;
             handle.plugin(
                 tauri_plugin_global_shortcut::Builder::new()
@@ -427,6 +464,15 @@ fn main() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Moved(_) = event {
+                    if let Some(sh) = window.app_handle().try_state::<Arc<Shared>>() {
+                        *sh.last_move.lock().unwrap() = Some(Instant::now());
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             set_settings,
@@ -439,6 +485,7 @@ fn main() {
             set_hit_rect,
             next_candidate,
             set_move_mode,
+            tap_sync,
             lock_window
         ])
         .run(tauri::generate_context!())

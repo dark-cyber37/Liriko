@@ -136,6 +136,10 @@
           <input type="checkbox" class="switch" data-key="romanize">
         </label>
         <label class="row">
+          <div class="lbl">Latin letters first<small>Show the romanized line big and the original script small underneath. Turn Romanization off to hide the original.</small></div>
+          <input type="checkbox" class="switch" data-key="latinFirst">
+        </label>
+        <label class="row">
           <div class="lbl">English translation</div>
           <input type="checkbox" class="switch" data-key="translate">
         </label>
@@ -146,12 +150,13 @@
           </div>
         </div>
         <div class="row">
-          <div class="lbl">Timing for this song<small>Saved per song. Ctrl+Alt+← and → work too.</small></div>
+          <div class="lbl">Timing for this song<small>Saved per song. Or press Tap sync right as a line starts.</small></div>
           <div class="nudge">
             <button data-offset="-0.25" aria-label="Lyrics earlier">−</button>
             <output id="offset">0.00 s</output>
             <button data-offset="0.25" aria-label="Lyrics later">+</button>
             <button data-offset="0" class="ghost">Reset</button>
+            <button id="tap" class="ghost">Tap sync</button>
           </div>
         </div>
         <div class="row">
@@ -201,7 +206,7 @@
           <div class="monitors" id="monitors"></div>
         </div>
         <div class="row">
-          <div class="lbl">Free placement<small>Unlock to drag and resize the overlay, then press Lock on it.</small></div>
+          <div class="lbl">Free placement<small>Unlock to drag and resize the overlay, then press Lock on it. It snaps to screen edges and the center.</small></div>
           <button id="unlock" class="ghost">Unlock window</button>
         </div>
       </section>
@@ -219,6 +224,9 @@
           <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd></dt><dd>Try the next lyrics match</dd>
           <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Lyrics earlier or later by 0.25 s</dd>
           <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>0</kbd></dt><dd>Reset timing for this song</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></dt><dd>Tap sync: press right as a line starts</dd>
+          <dt><kbd>Ctrl</kbd> + mouse over lyrics</dt><dd>Show the lyrics toolbar</dd>
+          <dt><kbd>Ctrl</kbd> + scroll</dt><dd>Change text size (while the toolbar is open)</dd>
         </dl>
       </section>
     </main>

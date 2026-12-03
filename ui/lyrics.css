@@ -35,6 +35,8 @@
 }
 .lyr .roman { color: var(--accent); font-weight: 450; font-style: italic; }
 .lyr .trans { color: var(--trans); font-weight: 450; }
+/* original script shown small under Latin-first lines */
+.lyr .roman.orig { font-family: var(--lyric-font); font-style: normal; color: var(--main); opacity: .7; }
 .lyr div:empty { display: none; }
 
 /* karaoke wipe: each word fills left to right with the accent color */

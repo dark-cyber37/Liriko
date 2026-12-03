@@ -95,6 +95,7 @@ $("#chip-in").addEventListener("keydown", (e) => {
 for (const b of $$("[data-offset]")) b.addEventListener("click", () => invoke("nudge_offset", { delta: Number(b.dataset.offset) }));
 for (const b of $$("[data-preset]")) b.addEventListener("click", () => invoke("move_preset", { preset: b.dataset.preset }));
 $("#next").addEventListener("click", () => invoke("next_candidate"));
+$("#tap").addEventListener("click", () => invoke("tap_sync"));
 $("#unlock").addEventListener("click", () => invoke("set_move_mode", { on: true }));
 
 function showLyricsInfo(l) {
@@ -194,6 +195,7 @@ function tick(now) {
   const o = {
     karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate,
     valign: settings.valign || "bottom", stageLines: settings.stageLines || 5,
+    latinFirst: !!settings.latinFirst,
   };
   if (settings.layout === "stage") pvStage.render(src, e, idx, o);
   else pvClassic.render(src, e, idx, o);

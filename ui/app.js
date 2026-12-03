@@ -73,6 +73,7 @@ function render() {
     translate: !!settings.translate,
     valign: settings.valign || "bottom",
     stageLines: settings.stageLines || 5,
+    latinFirst: !!settings.latinFirst,
   };
 
   if (settings.layout === "stage") {
@@ -169,7 +170,8 @@ function applySettings(s) {
 let lastRect = "";
 function reportHitRect() {
   const el = settings.miniMode ? card : settings.layout === "stage" ? kstage : box;
-  const r = el.getBoundingClientRect();
+  // while the toolbar is open, the whole window counts, so you can reach the buttons
+  const r = interactive ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
   const has = (settings.miniMode || hasContent || statusEl.textContent) && !settings.paused;
   const v = has ? [r.left, r.top, r.width, r.height].map(Math.round) : [0, 0, 0, 0];
   const k = v.join(",");
@@ -190,6 +192,36 @@ document.addEventListener("mousedown", (e) => {
   invoke("start_drag").catch(() => {});
 });
 $("#lock").addEventListener("click", () => invoke("lock_window").catch(() => {}));
+
+// ---------- Ctrl + hover toolbar ----------
+let interactive = false;
+const call = (cmd, args) => invoke(cmd, args).catch(() => {});
+const setFont = (d) => call("set_settings", { patch: { fontScale: Math.round(Math.min(3, Math.max(0.5, (settings.fontScale || 1) + d)) * 100) / 100 } });
+const ACTIONS = {
+  earlier: () => call("nudge_offset", { delta: -0.25 }),
+  later: () => call("nudge_offset", { delta: 0.25 }),
+  tap: () => call("tap_sync"),
+  next: () => call("next_candidate"),
+  smaller: () => setFont(-0.1),
+  bigger: () => setFont(0.1),
+  layout: () => call("set_settings", { patch: { layout: settings.layout === "stage" ? "classic" : "stage" } }),
+  move: () => call("set_move_mode", { on: true }),
+  settings: () => call("open_settings"),
+};
+$("#tools").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (b) ACTIONS[b.dataset.act]?.();
+});
+// Ctrl + scroll over the lyrics changes the text size (and stops WebView zoom).
+let wheelAcc = 0, wheelTimer = null;
+document.addEventListener("wheel", (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  if (!interactive && !settings.moveMode) return;
+  wheelAcc += e.deltaY < 0 ? 0.05 : -0.05;
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(() => { setFont(wheelAcc); wheelAcc = 0; }, 90);
+}, { passive: false });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 (async () => {
@@ -204,6 +236,11 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("art", (e) => { art = e.payload; applyArt(); });
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
+  await listen("interactive", (e) => {
+    interactive = !!e.payload;
+    body.classList.toggle("interactive", interactive);
+    if (interactive) body.classList.remove("hovered");
+  });
 
   try {
     const snap = await invoke("get_snapshot");
