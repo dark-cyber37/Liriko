@@ -3,7 +3,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
 
-const DEFAULT_ACCENT = "#8fd3ff";
+const DEFAULT_ACCENT = "#6cffd4";
 
 let track = null;
 let lyr = { status: "idle", lines: [], offset: 0 };

@@ -2,7 +2,7 @@
 :root {
   --fs: 1;
   --main: #ffffff;
-  --accent: #8fd3ff;
+  --accent: #6cffd4;
   --trans: #ffe2a6;
   --ol: 1;
   /* Windows fonts first, then the closest macOS fonts, then CJK fallbacks */

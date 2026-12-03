@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/liriko-logo-dark.svg">
+    <img alt="Liriko" src="assets/brand/liriko-logo-light.svg" width="420">
+  </picture>
+</p>
+
 # Liriko
 
 Floating, click-through synced lyrics for the song you're playing, on **Windows**. (macOS support is in the code; ready-made Mac downloads come later.)
