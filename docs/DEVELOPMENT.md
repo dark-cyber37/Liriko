@@ -1,0 +1,62 @@
+# Developing Liriko
+
+> This file only exists on the `dev` branch.
+
+## Branches
+
+| Branch | Purpose |
+|---|---|
+| `dev` | Day-to-day work. New features land here first. Has these developer docs. CI builds every push. |
+| `main` | Stable. Only tested changes merged from `dev`. Version tags (`v0.2.0`) on `main` build the installers and publish a GitHub Release. |
+
+Flow: work on `dev` → CI is green and you've tried it → merge `dev` into `main` (without the dev-only files: `docs/`, `CONTRIBUTING.md`) → tag `main`.
+
+## Requirements
+
+- Rust (stable), via [rustup](https://rustup.rs)
+- **Windows:** Visual Studio Build Tools with "Desktop development with C++"; WebView2 (built into Windows 11)
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+- Optional, to build installers: `cargo install tauri-cli --version "^2" --locked`
+
+## Run
+
+```sh
+cd src-tauri
+cargo run
+```
+
+The UI in `ui/` is plain HTML/CSS/JS, no build step.
+
+## Build installers
+
+```sh
+cargo tauri build --bundles nsis                                  # Windows
+cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rustup target add aarch64-apple-darwin x86_64-apple-darwin)
+```
+
+## Code map
+
+| Path | Job |
+|---|---|
+| `src-tauri/src/main.rs` | setup, settings logic, commands for the UI |
+| `state.rs` | settings, shared state, defaults (presets, hotkeys) |
+| `playback.rs` | platform-independent "now playing" publishing |
+| `smtc.rs` | Windows now playing (System Media Transport Controls) + album art |
+| `nowplaying_mac.rs` | macOS now playing (Spotify / Music via AppleScript) |
+| `lyrics.rs` | cache, LRCLib, Musixmatch fallback, LRC / enhanced LRC / richsync parsing, offsets, search |
+| `musixmatch.rs` | Musixmatch desktop API |
+| `enrich.rs` | romanization + translation |
+| `hover.rs` | click-through, hide on hover, Ctrl toolbar, snap after drag, fullscreen check |
+| `screen.rs` | work area, snapping, position presets, fullscreen detection |
+| `contrast.rs` | Windows only: brightness behind the lyrics ("smart contrast") |
+| `hotkeys.rs` | editable global shortcuts |
+| `tray.rs` | tray / menu bar menu |
+| `ui/lyrics-render.js`, `ui/lyrics.css` | shared lyric renderer (overlay + settings preview) |
+| `ui/index.html`, `app.js`, `style.css` | the overlay |
+| `ui/settings.*` | settings window |
+
+## Platform notes
+
+- macOS has no public system-wide Now Playing API for third-party apps, so Liriko asks Spotify and Music directly. `Info.plist` holds the permission text and hides the Dock icon.
+- Fullscreen hide and smart contrast are Windows-only; the settings window hides them elsewhere.
+- Transparent windows on macOS need `macOSPrivateApi` (set in `tauri.conf.json`). That rules out the Mac App Store, which is fine for direct downloads.
