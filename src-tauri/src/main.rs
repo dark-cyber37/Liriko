@@ -21,6 +21,7 @@ mod smtc {
     pub fn run(_app: tauri::AppHandle, _sh: std::sync::Arc<crate::state::Shared>) {}
 }
 mod state;
+mod translit;
 mod tray;
 mod util;
 

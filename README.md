@@ -70,7 +70,7 @@ Settings and the lyrics cache are stored locally:
 
 ## Development
 
-Day-to-day work happens on the [`dev`](../../tree/dev) branch, which also has the developer docs. `main` only gets tested changes, and releases are built from it.
+Day-to-day work happens on the [`dev`](../../tree/dev) branch, which also has the developer docs. What's planned next: [roadmap](../../blob/dev/docs/ROADMAP.md). `main` only gets tested changes, and releases are built from it.
 
 ## License
 
