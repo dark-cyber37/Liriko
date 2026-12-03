@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Liriko</title>
+  <link rel="stylesheet" href="lyrics.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
   <div id="stage">
     <div id="card">
       <img id="cover" alt="">
@@ -15,22 +16,31 @@
           <div id="m-title"></div>
           <div id="m-artist"></div>
         </div>
-        <div id="box">
-          <div id="cur" class="line">
+
+        <!-- classic: current line + next line -->
+        <div id="box" class="lyr">
+          <div id="cur" class="line cur">
             <div class="text"></div>
             <div class="roman"></div>
             <div class="trans"></div>
           </div>
           <div id="next" class="line next"><div class="text"></div></div>
-          <div id="status"></div>
         </div>
+
+        <!-- karaoke stage: scrolling column -->
+        <div id="kstage" class="lyr">
+          <div id="kcol"></div>
+        </div>
+
+        <div id="status" role="status"></div>
       </div>
     </div>
   </div>
   <div id="hint">
-    Drag to move · resize from the edges
+    Drag to move, resize from the edges
     <button id="lock">Lock</button>
   </div>
+  <script src="lyrics-render.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

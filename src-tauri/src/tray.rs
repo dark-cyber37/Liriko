@@ -15,7 +15,8 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
     let paused = CheckMenuItem::with_id(app, "paused", "Hide lyrics (Ctrl+Alt+L)", true, s.paused, none)?;
     let romanize = CheckMenuItem::with_id(app, "romanize", "Romanization", true, s.romanize, none)?;
     let translate = CheckMenuItem::with_id(app, "translate", "English translation", true, s.translate, none)?;
-    let karaoke = CheckMenuItem::with_id(app, "karaoke", "Word-by-word (karaoke)", true, s.karaoke, none)?;
+    let karaoke = CheckMenuItem::with_id(app, "karaoke", "Word-by-word fill", true, s.karaoke, none)?;
+    let stage = CheckMenuItem::with_id(app, "stage", "Karaoke stage (Ctrl+Alt+K)", true, s.layout == "stage", none)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, s.autostart, none)?;
     let exclude = MenuItem::with_id(app, "exclude_lang", "Don't translate this song's language", true, none)?;
     let next = MenuItem::with_id(app, "next_candidate", "Wrong lyrics? Try next match (Ctrl+Alt+N)", true, none)?;
@@ -45,7 +46,7 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         app,
         &[
             &move_mode, &mini_mode, &monitors, &hover_hide, &always_on_top, &paused, &sep1,
-            &karaoke, &romanize, &translate, &exclude, &sep2,
+            &stage, &karaoke, &romanize, &translate, &exclude, &sep2,
             &next, &settings, &sep3,
             &autostart, &sep4, &quit,
         ],
@@ -58,6 +59,7 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         romanize: romanize.clone(),
         translate: translate.clone(),
         karaoke: karaoke.clone(),
+        stage: stage.clone(),
         always_on_top: always_on_top.clone(),
         paused: paused.clone(),
         autostart: autostart.clone(),
@@ -86,6 +88,7 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
                 "romanize" => crate::update_settings(app, &sh, |s| s.romanize = !s.romanize),
                 "translate" => crate::update_settings(app, &sh, |s| s.translate = !s.translate),
                 "karaoke" => crate::update_settings(app, &sh, |s| s.karaoke = !s.karaoke),
+                "stage" => crate::update_settings(app, &sh, crate::toggle_layout),
                 "always_on_top" => crate::update_settings(app, &sh, |s| s.always_on_top = !s.always_on_top),
                 "paused" => crate::update_settings(app, &sh, |s| s.paused = !s.paused),
                 "autostart" => crate::update_settings(app, &sh, |s| s.autostart = !s.autostart),
@@ -127,6 +130,7 @@ pub fn sync(sh: &Shared, s: &Settings) {
         let _ = t.romanize.set_checked(s.romanize);
         let _ = t.translate.set_checked(s.translate);
         let _ = t.karaoke.set_checked(s.karaoke);
+        let _ = t.stage.set_checked(s.layout == "stage");
         let _ = t.always_on_top.set_checked(s.always_on_top);
         let _ = t.paused.set_checked(s.paused);
         let _ = t.autostart.set_checked(s.autostart);

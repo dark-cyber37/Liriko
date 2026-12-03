@@ -21,7 +21,9 @@ const INSTANCE_PORT: u16 = 47613;
 const NORMAL_SIZE: (f64, f64) = (900.0, 190.0);
 const MINI_SIZE: (f64, f64) = (460.0, 150.0);
 
-const HOTKEYS: [(Code, &str); 7] = [
+const HOTKEYS: [(Code, &str); 9] = [
+    (Code::KeyK, "stage"),
+    (Code::KeyA, "align"),
     (Code::KeyL, "toggle"),
     (Code::KeyU, "unlock"),
     (Code::KeyM, "mini"),
@@ -67,6 +69,35 @@ fn set_autostart(on: bool) {
     let _ = std::process::Command::new("reg").args(&args).creation_flags(CREATE_NO_WINDOW).status();
 }
 
+pub fn toggle_layout(s: &mut Settings) {
+    s.layout = if s.layout == "stage" { "classic".into() } else { "stage".into() };
+}
+
+/// Grow the window for the karaoke stage / shrink back for classic, keeping the
+/// edge it is anchored to (bottom by default) in place.
+fn fit_height_for_layout(win: &WebviewWindow, s: &Settings) {
+    let (Ok(pos), Ok(size), Ok(scale)) = (win.outer_position(), win.outer_size(), win.scale_factor()) else { return };
+    let h = size.height as f64 / scale;
+    let target = if s.layout == "stage" {
+        h.max(40.0 + 62.0 * s.stage_lines as f64 * s.font_scale.max(0.8))
+    } else if h > 260.0 {
+        190.0
+    } else {
+        h
+    };
+    if (target - h).abs() < 1.0 {
+        return;
+    }
+    let new_h = (target * scale).round() as i32;
+    let y = match s.valign.as_str() {
+        "top" => pos.y,
+        "middle" => pos.y + (size.height as i32 - new_h) / 2,
+        _ => pos.y + size.height as i32 - new_h,
+    };
+    let _ = win.set_size(PhysicalSize::new(size.width, new_h as u32));
+    let _ = win.set_position(PhysicalPosition::new(pos.x, y));
+}
+
 /// Change settings, apply side effects, persist, tell the UI and the tray.
 pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Settings)) {
     let (old, new) = {
@@ -98,6 +129,10 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
                     let _ = win.set_size(LogicalSize::new(w, h));
                 }
             }
+        }
+        if !new.mini_mode && (old.layout != new.layout || (new.layout == "stage" && old.stage_lines != new.stage_lines)) {
+            fit_height_for_layout(&win, &new);
+            remember_window(app, sh);
         }
         if old.always_on_top != new.always_on_top {
             let _ = win.set_always_on_top(new.always_on_top);
@@ -166,8 +201,8 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     }
     tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
         .title("Liriko Settings")
-        .inner_size(480.0, 720.0)
-        .min_inner_size(420.0, 480.0)
+        .inner_size(880.0, 700.0)
+        .min_inner_size(560.0, 520.0)
         .resizable(true)
         .center()
         .build()?;
@@ -179,6 +214,15 @@ fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
         "toggle" => update_settings(app, sh, |s| s.paused = !s.paused),
         "unlock" => update_settings(app, sh, |s| s.move_mode = !s.move_mode),
         "mini" => update_settings(app, sh, |s| s.mini_mode = !s.mini_mode),
+        "stage" => update_settings(app, sh, toggle_layout),
+        "align" => update_settings(app, sh, |s| {
+            s.align = match s.align.as_str() {
+                "left" => "center",
+                "center" => "right",
+                _ => "left",
+            }
+            .into()
+        }),
         "next" => lyrics::next_candidate(app, sh),
         "earlier" => lyrics::nudge_offset(app, sh, -0.25),
         "later" => lyrics::nudge_offset(app, sh, 0.25),
@@ -216,6 +260,16 @@ fn set_settings(app: AppHandle, sh: State<'_, Arc<Shared>>, patch: serde_json::V
         next.font_scale = cur.font_scale;
     }
     next.outline = next.outline.clamp(0.0, 3.0);
+    next.stage_lines = next.stage_lines.clamp(3, 9);
+    if !matches!(next.layout.as_str(), "classic" | "stage") {
+        next.layout = cur.layout.clone();
+    }
+    if !matches!(next.align.as_str(), "left" | "center" | "right") {
+        next.align = cur.align.clone();
+    }
+    if !matches!(next.valign.as_str(), "top" | "middle" | "bottom") {
+        next.valign = cur.valign.clone();
+    }
     update_settings(&app, sh.inner(), move |s| *s = next);
     Ok(())
 }
@@ -266,6 +320,11 @@ fn set_hit_rect(sh: State<'_, Arc<Shared>>, x: f64, y: f64, w: f64, h: f64) {
 #[tauri::command]
 fn next_candidate(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     lyrics::next_candidate(&app, sh.inner());
+}
+
+#[tauri::command]
+fn set_move_mode(app: AppHandle, sh: State<'_, Arc<Shared>>, on: bool) {
+    update_settings(&app, sh.inner(), |s| s.move_mode = on);
 }
 
 #[tauri::command]
@@ -325,7 +384,7 @@ fn main() {
 
             tray::build(&handle, sh.clone())?;
 
-            // Global hotkeys: Ctrl+Alt + L/U/M/N/←/→/0
+            // Global hotkeys: Ctrl+Alt + K/A/L/U/M/N/←/→/0
             let mods = Modifiers::CONTROL | Modifiers::ALT;
             handle.plugin(
                 tauri_plugin_global_shortcut::Builder::new()
@@ -378,6 +437,7 @@ fn main() {
             start_drag,
             set_hit_rect,
             next_candidate,
+            set_move_mode,
             lock_window
         ])
         .run(tauri::generate_context!())

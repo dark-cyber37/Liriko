@@ -1,0 +1,250 @@
+// Shared lyric renderer: used by the overlay (app.js) and the settings preview.
+// lyr = { synced: bool, lines: [{ t, text, roman, trans, words: [{t, text}] | null }] }
+(function () {
+  const LEAD = 0.25;      // show a line slightly early
+  const GAP_DOTS = 5;     // seconds of silence before a line that earns countdown dots
+
+  function lineIndex(lyr, e, duration) {
+    const L = lyr.lines || [];
+    if (!L.length) return -1;
+    if (!lyr.synced) {
+      if (!(duration > 0)) return 0;
+      return Math.min(L.length - 1, Math.floor((e / duration) * L.length));
+    }
+    let lo = 0, hi = L.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (L[mid].t <= e + LEAD) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
+  }
+
+  function nextNonEmpty(lyr, i) {
+    const L = lyr.lines || [];
+    for (let k = i + 1; k < L.length; k++) if (L[k].text) return L[k];
+    return null;
+  }
+
+  // Word tokens with start/end times. Real timings when present, otherwise spread over the line.
+  function tokensFor(lyr, i) {
+    const L = lyr.lines;
+    const line = L[i];
+    const text = line.text || "";
+    if (!text) return [];
+    const nextT = i + 1 < L.length ? L[i + 1].t : line.t + 5;
+    let toks;
+    if (line.words && line.words.length) {
+      toks = line.words.map((w) => ({ text: w.text, t: w.t }));
+    } else {
+      const parts = /\s/.test(text.trim()) ? text.match(/\S+\s*/g) : Array.from(text);
+      const total = parts.reduce((n, p) => n + p.trim().length, 0) || 1;
+      const span = Math.max(0.6, Math.min(nextT - line.t - 0.25, total * 0.18));
+      let acc = 0;
+      toks = parts.map((p) => {
+        const t = line.t + (span * acc) / total;
+        acc += p.trim().length;
+        return { text: p, t };
+      });
+      toks.push({ text: "", t: line.t + span }); // end marker
+    }
+    for (let k = 0; k < toks.length; k++) {
+      const nx = toks[k + 1];
+      toks[k].end = nx ? nx.t : Math.min(nextT, toks[k].t + Math.max(0.35, toks[k].text.trim().length * 0.12));
+      if (toks[k].end - toks[k].t < 0.08) toks[k].end = toks[k].t + 0.08;
+    }
+    return toks.filter((x) => x.text);
+  }
+
+  function fillSpans(container, toks) {
+    container.textContent = "";
+    return toks.map((tk) => {
+      const s = document.createElement("span");
+      s.className = "w";
+      s.textContent = tk.text;
+      container.appendChild(s);
+      return { el: s, t: tk.t, end: tk.end, p: -1 };
+    });
+  }
+
+  function paint(tokens, e, force) {
+    for (const tk of tokens) {
+      const p = force != null ? force : Math.max(0, Math.min(1, (e - tk.t) / (tk.end - tk.t)));
+      const q = Math.round(p * 100) / 100;
+      if (q !== tk.p) { tk.p = q; tk.el.style.setProperty("--p", q); }
+    }
+  }
+
+  // ---------- classic: current line + next line ----------
+  class Classic {
+    constructor(els) { this.els = els; this.key = ""; this.tokens = []; }
+    reset() { this.key = ""; }
+    render(lyr, e, idx, o) {
+      const { text: tEl, roman: rEl, trans: trEl, next: nEl } = this.els;
+      let text = "", roman = "", trans = "", next = "";
+      if (o.placeholder) {
+        text = o.placeholder[0]; next = o.placeholder[1] || "";
+      } else if (idx < 0) {
+        next = nextNonEmpty(lyr, -1)?.text || "";
+      } else {
+        const line = lyr.lines[idx];
+        text = line.text || (lyr.synced ? "♪" : "");
+        if (o.romanize) roman = line.roman || "";
+        if (o.translate) trans = line.trans || "";
+        next = nextNonEmpty(lyr, idx)?.text || "";
+      }
+      const karaoke = o.karaoke && lyr.synced && idx >= 0 && !o.placeholder && lyr.lines[idx].text;
+      const key = `${idx}\u0000${text}\u0000${roman}\u0000${trans}\u0000${karaoke ? 1 : 0}`;
+      if (key !== this.key) {
+        this.key = key;
+        if (karaoke) this.tokens = fillSpans(tEl, tokensFor(lyr, idx));
+        else { this.tokens = []; tEl.textContent = text; }
+        rEl.textContent = roman;
+        trEl.textContent = trans;
+        if (o.onLineChange && text) o.onLineChange();
+      }
+      if (this.tokens.length) paint(this.tokens, e);
+      if (nEl.textContent !== next) nEl.textContent = next;
+      return !!(text || next);
+    }
+  }
+
+  // ---------- karaoke stage: scrolling column ----------
+  const ANCHOR = { top: 0.2, middle: 0.5, bottom: 0.66 };
+  const FADE = [1, 0.55, 0.32, 0.18, 0.1];
+
+  class Stage {
+    constructor(stageEl, colEl) {
+      this.stage = stageEl; this.col = colEl;
+      this.src = null; this.buildKey = ""; this.lines = []; this.idx = -99; this.layoutKey = "";
+      window.addEventListener("resize", () => { this.layoutKey = ""; });
+    }
+    reset() { this.buildKey = ""; }
+
+    build(lyr, o) {
+      this.col.textContent = "";
+      this.lines = (lyr.lines || []).map((line, i) => {
+        const el = document.createElement("div");
+        el.className = "kline";
+        let dots = null;
+        const prevT = i > 0 ? lyr.lines[i - 1].t : 0;
+        if (lyr.synced && line.text && line.t - prevT >= GAP_DOTS) {
+          dots = document.createElement("div");
+          dots.className = "dots";
+          dots.hidden = true;
+          for (let k = 0; k < 3; k++) dots.appendChild(document.createElement("i"));
+          el.appendChild(dots);
+        }
+        const tx = document.createElement("div"); tx.className = "text";
+        const rm = document.createElement("div"); rm.className = "roman";
+        const tr = document.createElement("div"); tr.className = "trans";
+        let tokens = [];
+        if (o.karaoke && lyr.synced && line.text) tokens = fillSpans(tx, tokensFor(lyr, i));
+        else tx.textContent = line.text || (lyr.synced ? "♪" : "");
+        rm.textContent = o.romanize ? line.roman || "" : "";
+        tr.textContent = o.translate ? line.trans || "" : "";
+        el.append(tx, rm, tr);
+        this.col.appendChild(el);
+        return { el, tokens, dots, t: line.t };
+      });
+      this.idx = -99;
+      this.layoutKey = "";
+    }
+
+    render(lyr, e, idx, o) {
+      const key = [o.karaoke, o.romanize, o.translate, (lyr.lines || []).length].join("|");
+      if (this.src !== lyr || this.buildKey !== key) {
+        this.src = lyr; this.buildKey = key;
+        this.build(lyr, o);
+      }
+      if (!this.lines.length) return false;
+
+      const layoutKey = `${idx}|${o.valign}|${o.stageLines}|${this.stage.clientHeight}`;
+      if (layoutKey !== this.layoutKey) {
+        this.layoutKey = layoutKey;
+        const half = Math.max(1, Math.floor((o.stageLines || 5) / 2));
+        const focus = Math.max(idx, 0);
+        this.lines.forEach((ln, j) => {
+          const d = idx < 0 ? j + 1 : j - idx;
+          const step = Math.round((Math.abs(d) * 2) / Math.max(1, half));
+          let op = Math.abs(d) > half + (d > 0 ? 1 : 0) ? 0 : FADE[Math.min(step, FADE.length - 1)];
+          if (d < 0) op *= 0.8;
+          ln.el.style.opacity = op;
+          ln.el.classList.toggle("now", d === 0);
+          if (ln.tokens.length && idx !== this.idx) paint(ln.tokens, 0, d < 0 ? 1 : d > 0 ? 0 : null);
+        });
+        const target = this.lines[focus].el;
+        const anchor = this.stage.clientHeight * (ANCHOR[o.valign] ?? ANCHOR.bottom);
+        const y = anchor - (target.offsetTop + target.offsetHeight / 2);
+        this.col.style.transform = `translateY(${Math.round(y)}px)`;
+        if (idx !== this.idx && o.onLineChange) o.onLineChange();
+        this.idx = idx;
+      }
+
+      const cur = this.lines[idx];
+      if (cur && cur.tokens.length) paint(cur.tokens, e);
+
+      // countdown dots on the upcoming line after a long gap
+      const up = this.lines[idx + 1];
+      for (const ln of [this.lines[idx], up]) {
+        if (!ln || !ln.dots) continue;
+        const left = ln.t - e;
+        const show = ln === up && left > 0 && left <= 3.2;
+        ln.dots.hidden = !show;
+        if (show) {
+          const n = Math.ceil(left);
+          [...ln.dots.children].forEach((d, k) => d.classList.toggle("off", k >= n));
+        }
+      }
+      return true;
+    }
+  }
+
+  // ---------- album art accent ----------
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+  
+  function pickAccent(url, fallback) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = c.height = 32;
+          const ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, 32, 32);
+          const d = ctx.getImageData(0, 0, 32, 32).data;
+          const buckets = Array.from({ length: 12 }, () => ({ w: 0, h: 0, s: 0 }));
+          for (let i = 0; i < d.length; i += 4) {
+            const [h, s, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+            const w = s * (1 - Math.min(1, Math.abs(l - 0.5) * 1.8));
+            if (w <= 0.05) continue;
+            const b = buckets[Math.floor(h * 12) % 12];
+            b.w += w; b.h += h * w; b.s += s * w;
+          }
+          const best = buckets.reduce((a, b) => (b.w > a.w ? b : a));
+          if (best.w < 3) return resolve(fallback);
+          const h = Math.round((best.h / best.w) * 360);
+          const s = Math.round(Math.min(95, Math.max(55, (best.s / best.w) * 110)));
+          resolve(`hsl(${h} ${s}% 72%)`);
+        } catch (_) { resolve(fallback); }
+      };
+      img.onerror = () => resolve(fallback);
+      img.src = url;
+    });
+  }
+
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, Classic, Stage, pickAccent };
+})();

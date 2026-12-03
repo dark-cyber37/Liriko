@@ -2,72 +2,213 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Liriko Settings</title>
+  <link rel="stylesheet" href="lyrics.css">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <header>
-    <img src="icon.png" alt="">
-    <div><h1>Liriko</h1><p>Floating lyrics settings</p></div>
-  </header>
-
-  <section>
-    <h2>Look</h2>
-    <label class="row"><span>Text size</span><input type="range" data-key="fontScale" min="0.6" max="2.5" step="0.05"><output data-for="fontScale"></output></label>
-    <label class="row"><span>Outline / shadow</span><input type="range" data-key="outline" min="0" max="2" step="0.1"><output data-for="outline"></output></label>
-    <label class="row"><span>Text color</span><input type="color" data-key="textColor"></label>
-    <label class="row"><span>Accent from album art</span><input type="checkbox" data-key="artColors"></label>
-    <label class="row"><span>Show next line</span><input type="checkbox" data-key="showNext"></label>
-    <label class="row"><span>Mini-window mode</span><input type="checkbox" data-key="miniMode"></label>
-  </section>
-
-  <section>
-    <h2>Lyrics</h2>
-    <label class="row"><span>Word-by-word (karaoke)</span><input type="checkbox" data-key="karaoke"></label>
-    <label class="row"><span>Romanization</span><input type="checkbox" data-key="romanize"></label>
-    <label class="row"><span>English translation</span><input type="checkbox" data-key="translate"></label>
-    <label class="row col"><span>Don't translate these languages <small>(codes, comma separated)</small></span>
-      <input type="text" id="excluded" placeholder="en, id"></label>
-    <div class="row"><span>Timing for this song</span>
-      <div class="btns">
-        <button data-offset="-0.25">−0.25 s</button>
-        <output id="offset">0.00 s</output>
-        <button data-offset="0.25">+0.25 s</button>
-        <button data-offset="0">Reset</button>
+  <!-- Live preview: same renderer and CSS as the real overlay -->
+  <section class="preview" aria-label="Preview of the lyrics overlay">
+    <div class="desk" id="desk">
+      <div class="win" id="pv-win" data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
+        <div class="pv-classic lyr" id="pv-box">
+          <div class="line cur" id="pv-cur"><div class="text"></div><div class="roman"></div><div class="trans"></div></div>
+          <div class="line next" id="pv-next"><div class="text"></div></div>
+        </div>
+        <div class="pv-stage lyr" id="pv-stage"><div id="pv-col"></div></div>
+      </div>
+      <div class="taskbar" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i></div>
+    </div>
+    <div class="nowbar">
+      <img id="now-art" alt="">
+      <div class="now-text">
+        <strong id="now-title">Nothing playing</strong>
+        <span id="now-sub">Play a song anywhere on your PC</span>
       </div>
     </div>
-    <div class="row"><span>Wrong lyrics?</span><div class="btns"><button id="next">Try next match</button></div></div>
   </section>
 
-  <section>
-    <h2>Window</h2>
-    <label class="row"><span>Hide when mouse is over lyrics</span><input type="checkbox" data-key="hoverHide"></label>
-    <label class="row"><span>Always on top</span><input type="checkbox" data-key="alwaysOnTop"></label>
-    <label class="row"><span>Start with Windows</span><input type="checkbox" data-key="autostart"></label>
-    <div class="row col"><span>Position on current monitor</span>
-      <div class="btns grid">
-        <button data-preset="top-left">↖ Top left</button>
-        <button data-preset="top-center">↑ Top</button>
-        <button data-preset="top-right">↗ Top right</button>
-        <button data-preset="bottom-left">↙ Bottom left</button>
-        <button data-preset="bottom-center">↓ Bottom</button>
-        <button data-preset="bottom-right">↘ Bottom right</button>
-      </div>
-    </div>
-    <div class="row col"><span>Move to monitor</span><div class="btns" id="monitors"></div></div>
-  </section>
+  <div class="body">
+    <nav class="tabs" role="tablist" aria-label="Settings sections">
+      <button role="tab" aria-selected="true" data-tab="look">Look</button>
+      <button role="tab" data-tab="lyrics">Lyrics</button>
+      <button role="tab" data-tab="window">Window</button>
+      <button role="tab" data-tab="keys">Shortcuts</button>
+    </nav>
 
-  <section>
-    <h2>Hotkeys</h2>
-    <table>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>Show / hide lyrics</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd></td><td>Unlock / lock window</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd></td><td>Mini-window mode</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Next lyrics match</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd></td><td>Lyrics earlier / later (0.25 s)</td></tr>
-      <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd></td><td>Reset timing</td></tr>
-    </table>
-  </section>
+    <main>
+      <!-- LOOK -->
+      <section class="panel" data-panel="look">
+        <h2>Look</h2>
+
+        <div class="row">
+          <div class="lbl">Layout<small>Classic shows the current and next line. Karaoke stage scrolls through the song.</small></div>
+          <div class="seg" data-key="layout">
+            <button value="classic">Classic</button>
+            <button value="stage">Karaoke stage</button>
+          </div>
+        </div>
+
+        <div class="row" data-show-if="layout=stage">
+          <div class="lbl">Lines on stage</div>
+          <div class="seg" data-key="stageLines" data-type="number">
+            <button value="3">3</button><button value="5">5</button><button value="7">7</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lbl">Alignment</div>
+          <div class="seg icons" data-key="align">
+            <button value="left" aria-label="Left"><svg viewBox="0 0 20 14"><path d="M1 2h18M1 7h11M1 12h15"/></svg></button>
+            <button value="center" aria-label="Center"><svg viewBox="0 0 20 14"><path d="M1 2h18M4.5 7h11M2.5 12h15"/></svg></button>
+            <button value="right" aria-label="Right"><svg viewBox="0 0 20 14"><path d="M1 2h18M8 7h11M4 12h15"/></svg></button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lbl">Vertical position</div>
+          <div class="seg" data-key="valign">
+            <button value="top">Top</button><button value="middle">Middle</button><button value="bottom">Bottom</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="lbl">Font</div>
+          <div class="seg fonts" data-key="font">
+            <button value="bahnschrift" style="font-family: Bahnschrift; font-stretch: 87.5%">Bahnschrift</button>
+            <button value="segoe" style="font-family: 'Segoe UI Variable Display','Segoe UI'">Segoe</button>
+            <button value="sitka" style="font-family: 'Sitka Heading', Georgia, serif">Sitka</button>
+            <button value="gothic" style="font-family: 'Yu Gothic UI'">Yu Gothic</button>
+          </div>
+        </div>
+
+        <label class="row">
+          <div class="lbl">Text size</div>
+          <div class="slider"><input type="range" data-key="fontScale" min="0.6" max="2.5" step="0.05"><output data-for="fontScale" data-fmt="pct"></output></div>
+        </label>
+
+        <label class="row">
+          <div class="lbl">Outline<small>Stronger outline reads better over bright wallpapers.</small></div>
+          <div class="slider"><input type="range" data-key="outline" min="0" max="2" step="0.1"><output data-for="outline" data-fmt="x"></output></div>
+        </label>
+
+        <div class="row">
+          <div class="lbl">Text color</div>
+          <div class="swatches seg" data-key="textColor">
+            <button value="#ffffff" style="--c:#ffffff" aria-label="White"></button>
+            <button value="#fff1d0" style="--c:#fff1d0" aria-label="Warm white"></button>
+            <button value="#d8ecff" style="--c:#d8ecff" aria-label="Cool white"></button>
+            <button value="#ffd9ea" style="--c:#ffd9ea" aria-label="Pink"></button>
+            <input type="color" data-key="textColor" aria-label="Custom color">
+          </div>
+        </div>
+
+        <label class="row">
+          <div class="lbl">Word-by-word fill<small>Words fill with the accent color as they are sung.</small></div>
+          <input type="checkbox" class="switch" data-key="karaoke">
+        </label>
+        <label class="row">
+          <div class="lbl">Accent from album art</div>
+          <input type="checkbox" class="switch" data-key="artColors">
+        </label>
+        <label class="row" data-show-if="layout=classic">
+          <div class="lbl">Show next line</div>
+          <input type="checkbox" class="switch" data-key="showNext">
+        </label>
+      </section>
+
+      <!-- LYRICS -->
+      <section class="panel" data-panel="lyrics" hidden>
+        <h2>Lyrics</h2>
+        <label class="row">
+          <div class="lbl">Romanization<small>Japanese, Korean, Chinese, Russian and more, written in Latin letters.</small></div>
+          <input type="checkbox" class="switch" data-key="romanize">
+        </label>
+        <label class="row">
+          <div class="lbl">English translation</div>
+          <input type="checkbox" class="switch" data-key="translate">
+        </label>
+        <div class="row stack">
+          <div class="lbl">Don't translate<small>Language codes, for example en, id, ms.</small></div>
+          <div class="chips" id="chips">
+            <input id="chip-in" placeholder="Add code" maxlength="8" aria-label="Add language code">
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl">Timing for this song<small>Saved per song. Ctrl+Alt+← and → work too.</small></div>
+          <div class="nudge">
+            <button data-offset="-0.25" aria-label="Lyrics earlier">−</button>
+            <output id="offset">0.00 s</output>
+            <button data-offset="0.25" aria-label="Lyrics later">+</button>
+            <button data-offset="0" class="ghost">Reset</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl">Lyrics source<small id="source">Nothing loaded yet</small></div>
+          <button id="next" class="ghost">Try next match</button>
+        </div>
+      </section>
+
+      <!-- WINDOW -->
+      <section class="panel" data-panel="window" hidden>
+        <h2>Window</h2>
+        <label class="row">
+          <div class="lbl">Mini player<small>A small card with the cover, title and lyrics.</small></div>
+          <input type="checkbox" class="switch" data-key="miniMode">
+        </label>
+        <label class="row">
+          <div class="lbl">Fade when the mouse is over the lyrics</div>
+          <input type="checkbox" class="switch" data-key="hoverHide">
+        </label>
+        <label class="row">
+          <div class="lbl">Always on top</div>
+          <input type="checkbox" class="switch" data-key="alwaysOnTop">
+        </label>
+        <label class="row">
+          <div class="lbl">Start with Windows</div>
+          <input type="checkbox" class="switch" data-key="autostart">
+        </label>
+        <div class="row stack">
+          <div class="lbl">Move to<small>Places the window on the screen it is on now.</small></div>
+          <div class="places">
+            <button data-preset="top-left" aria-label="Top left"><i></i></button>
+            <button data-preset="top-center" aria-label="Top"><i></i></button>
+            <button data-preset="top-right" aria-label="Top right"><i></i></button>
+            <button data-preset="bottom-left" aria-label="Bottom left"><i></i></button>
+            <button data-preset="bottom-center" aria-label="Bottom"><i></i></button>
+            <button data-preset="bottom-right" aria-label="Bottom right"><i></i></button>
+          </div>
+        </div>
+        <div class="row stack">
+          <div class="lbl">Screen</div>
+          <div class="monitors" id="monitors"></div>
+        </div>
+        <div class="row">
+          <div class="lbl">Free placement<small>Unlock to drag and resize the overlay, then press Lock on it.</small></div>
+          <button id="unlock" class="ghost">Unlock window</button>
+        </div>
+      </section>
+
+      <!-- SHORTCUTS -->
+      <section class="panel" data-panel="keys" hidden>
+        <h2>Shortcuts</h2>
+        <p class="note">These work everywhere, even while a game or another app is focused.</p>
+        <dl class="keys">
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd></dt><dd>Switch between classic and karaoke stage</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd></dt><dd>Change alignment</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></dt><dd>Show or hide lyrics</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></dt><dd>Mini player</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>U</kbd></dt><dd>Unlock or lock the window</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd></dt><dd>Try the next lyrics match</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Lyrics earlier or later by 0.25 s</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>0</kbd></dt><dd>Reset timing for this song</dd>
+        </dl>
+      </section>
+    </main>
+  </div>
+
+  <script src="lyrics-render.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

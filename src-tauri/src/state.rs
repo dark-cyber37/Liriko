@@ -29,6 +29,16 @@ pub struct Settings {
     pub font_scale: f64,
     pub outline: f64,
     pub text_color: String,
+    /// "classic" (current + next line) or "stage" (scrolling karaoke stage).
+    pub layout: String,
+    /// Lines visible on the karaoke stage.
+    pub stage_lines: u32,
+    /// "left" | "center" | "right"
+    pub align: String,
+    /// "top" | "middle" | "bottom"
+    pub valign: String,
+    /// "bahnschrift" | "segoe" | "sitka" | "gothic"
+    pub font: String,
     pub excluded_langs: Vec<String>,
     pub window: Option<WinRect>,
     pub mini_window: Option<WinRect>,
@@ -52,6 +62,11 @@ impl Default for Settings {
             font_scale: 1.0,
             outline: 1.0,
             text_color: "#ffffff".into(),
+            layout: "classic".into(),
+            stage_lines: 5,
+            align: "center".into(),
+            valign: "bottom".into(),
+            font: "bahnschrift".into(),
             excluded_langs: vec!["en".into(), "id".into()],
             window: None,
             mini_window: None,
@@ -157,6 +172,7 @@ pub struct TrayItems {
     pub romanize: CheckMenuItem<Wry>,
     pub translate: CheckMenuItem<Wry>,
     pub karaoke: CheckMenuItem<Wry>,
+    pub stage: CheckMenuItem<Wry>,
     pub always_on_top: CheckMenuItem<Wry>,
     pub paused: CheckMenuItem<Wry>,
     pub autostart: CheckMenuItem<Wry>,
