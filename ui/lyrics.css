@@ -25,6 +25,8 @@
   filter: var(--halo);
   line-height: 1.18;
   overflow-wrap: anywhere;
+  text-wrap: balance;          /* long lines split into even rows */
+  transition: opacity .4s ease;
 }
 .lyr .roman, .lyr .trans {
   font-family: var(--sub-font);
@@ -90,3 +92,45 @@
 @media (prefers-reduced-motion: reduce) {
   #kcol, .kline { transition: none; }
 }
+
+/* readable spacing (dyslexia-friendly) */
+.spacious .lyr .text { letter-spacing: .06em; word-spacing: .22em; line-height: 1.45; }
+.spacious .lyr .roman, .spacious .lyr .trans { letter-spacing: .04em; word-spacing: .16em; line-height: 1.5; }
+
+/* solid box behind lyrics for busy backgrounds */
+.backdrop #box, .backdrop .pv-classic, .backdrop .kline.now {
+  background: rgba(8, 10, 14, .8);
+  border-radius: 12px;
+  padding: calc(6px * var(--fs)) calc(16px * var(--fs));
+}
+.backdrop .lyr .text, .backdrop .lyr .roman, .backdrop .lyr .trans { filter: none; }
+
+/* smooth line change: the old line leaves upward */
+.leaving { position: absolute; margin: 0; pointer-events: none; animation: leave .34s ease forwards; }
+@keyframes leave { to { opacity: 0; transform: translateY(-12px); } }
+
+/* instrumental break */
+.line.resting .text, .line.resting .roman, .line.resting .trans { opacity: .4; }
+.gap {
+  display: flex; align-items: center; gap: calc(8px * var(--fs));
+  margin-top: calc(6px * var(--fs));
+  filter: var(--halo);
+}
+.gap[hidden] { display: none; }
+.gap i {
+  position: relative; display: block;
+  width: calc(180px * var(--fs)); height: calc(4px * var(--fs));
+  border-radius: 99px; background: rgba(255, 255, 255, .28); overflow: hidden;
+}
+.gap i::before {
+  content: ""; position: absolute; inset: 0;
+  background: var(--accent); border-radius: inherit;
+  transform-origin: left center; transform: scaleX(var(--g, 0));
+}
+.gap::after {
+  content: "♪ " attr(data-left);
+  font: 500 calc(13px * var(--fs)) var(--sub-font);
+  color: var(--main); opacity: .8;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) { .leaving { display: none; } }

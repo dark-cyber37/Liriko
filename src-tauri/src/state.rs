@@ -39,6 +39,12 @@ pub struct Settings {
     pub valign: String,
     /// "bahnschrift" | "segoe" | "sitka" | "gothic"
     pub font: String,
+    /// Wider letter/word/line spacing (easier reading, dyslexia-friendly).
+    pub spacious: bool,
+    /// Solid dark box behind the lyrics (busy wallpapers).
+    pub backdrop: bool,
+    /// Hide the overlay after this many seconds without music (0 = never).
+    pub idle_hide_secs: u32,
     pub excluded_langs: Vec<String>,
     pub window: Option<WinRect>,
     pub mini_window: Option<WinRect>,
@@ -67,6 +73,9 @@ impl Default for Settings {
             align: "center".into(),
             valign: "bottom".into(),
             font: "bahnschrift".into(),
+            spacious: false,
+            backdrop: false,
+            idle_hide_secs: 30,
             excluded_langs: vec!["en".into(), "id".into()],
             window: None,
             mini_window: None,

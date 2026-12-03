@@ -22,8 +22,12 @@ const mTitle = $("#m-title");
 const mArtist = $("#m-artist");
 
 const classic = new R.Classic({
-  text: $("#cur .text"), roman: $("#cur .roman"), trans: $("#cur .trans"), next: $("#next .text"),
+  line: $("#cur"), text: $("#cur .text"), roman: $("#cur .roman"), trans: $("#cur .trans"),
+  next: $("#next .text"), gap: $("#gap"),
 });
+const pausemark = $("#pausemark");
+const badge = $("#badge");
+let idleSince = Date.now();
 const stage = new R.Stage(kstage, $("#kcol"));
 
 function elapsed() {
@@ -91,6 +95,18 @@ function render() {
     }
   }
 
+  // music paused: dim + mark. No music for a while: fade out completely.
+  const playing = !!(track && track.playing);
+  const musicPaused = !!track && !playing && ready;
+  body.classList.toggle("music-paused", musicPaused && !settings.moveMode);
+  if (pausemark.hidden === musicPaused) pausemark.hidden = !musicPaused;
+  if (playing || settings.moveMode) idleSince = Date.now();
+  const idleMs = (settings.idleHideSecs || 0) * 1000;
+  body.classList.toggle("idle", idleMs > 0 && Date.now() - idleSince > idleMs);
+
+  const b = ready ? sourceLabel() : "";
+  if (badge.textContent !== b) badge.textContent = b;
+
   const title = track ? track.title : "";
   const artist = track ? track.artist : "";
   if (mTitle.textContent !== title) mTitle.textContent = title;
@@ -102,6 +118,12 @@ async function applyArt() {
   if (url) cover.src = url; else cover.removeAttribute("src");
   const accent = settings.artColors && url ? await R.pickAccent(url, DEFAULT_ACCENT) : DEFAULT_ACCENT;
   document.documentElement.style.setProperty("--accent", accent);
+}
+
+function sourceLabel() {
+  const name = lyr.provider === "musixmatch" ? "Musixmatch" : "LRCLib";
+  const kind = R.syncKind(lyr);
+  return kind ? `${name}, ${kind}` : name;
 }
 
 // ---------- events ----------
@@ -116,7 +138,7 @@ function onLyrics(p) {
   else if (lyr.status === "none") setStatus(`No lyrics found for ${songLabel()}`, 5000);
   else if (lyr.status === "ok") {
     const extra = lyr.candidateCount > 1 ? `, match ${lyr.candidateIndex + 1} of ${lyr.candidateCount}` : "";
-    setStatus(settings.miniMode ? "" : `${songLabel()}${extra}`, 3500);
+    setStatus(settings.miniMode ? "" : `${songLabel()} (${sourceLabel()}${extra})`, 3500);
   }
 }
 
@@ -135,6 +157,8 @@ function applySettings(s) {
   body.classList.toggle("paused", !!settings.paused);
   body.classList.toggle("mini", !!settings.miniMode);
   body.classList.toggle("no-next", settings.showNext === false);
+  body.classList.toggle("spacious", !!settings.spacious);
+  body.classList.toggle("backdrop", !!settings.backdrop);
   if (settings.moveMode) body.classList.remove("hovered");
   if (prevArt !== settings.artColors) applyArt();
   classic.reset();
@@ -171,6 +195,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 (async () => {
   await listen("track", (e) => {
     const changed = !track || track.id !== e.payload.id;
+    if (changed || e.payload.playing) idleSince = Date.now();
     track = e.payload;
     if (changed) { classic.reset(); applyArt(); }
   });

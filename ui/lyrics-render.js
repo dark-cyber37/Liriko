@@ -74,12 +74,55 @@
     }
   }
 
+  // Rough end of a sung line, to spot long instrumental breaks.
+  function lineEnd(line) {
+    if (line.words && line.words.length) return line.words[line.words.length - 1].t + 0.8;
+    const n = (line.text || "").length;
+    return line.t + Math.max(1.5, Math.min(6, n * 0.09 + 0.8));
+  }
+
+  // Break info: { p: 0..1, left: seconds } when we are inside a long gap, else null.
+  function gapAt(lyr, e, idx, minGap = 6) {
+    if (!lyr.synced) return null;
+    const L = lyr.lines || [];
+    let k = idx + 1;
+    while (k < L.length && !L[k].text) k++;
+    const nx = L[k];
+    if (!nx) return null;
+    const start = idx >= 0 ? lineEnd(L[idx]) : 0;
+    if (nx.t - start < minGap || e < start) return null;
+    return { p: Math.max(0, Math.min(1, (e - start) / (nx.t - start))), left: nx.t - e };
+  }
+
+  // Source kind for the badge: real word timings / line timings / plain text.
+  function syncKind(lyr) {
+    if (!lyr || !lyr.lines || !lyr.lines.length) return "";
+    if (lyr.lines.some((l) => l.words && l.words.length)) return "word-synced";
+    return lyr.synced ? "synced" : "plain";
+  }
+
   // ---------- classic: current line + next line ----------
   class Classic {
-    constructor(els) { this.els = els; this.key = ""; this.tokens = []; }
+    constructor(els) { this.els = els; this.key = ""; this.tokens = []; this.shown = ""; }
     reset() { this.key = ""; }
+
+    // Old line slides up and fades while the new one comes in.
+    ghost() {
+      const cur = this.els.line;
+      if (!cur || !cur.parentNode || !this.shown) return;
+      const g = cur.cloneNode(true);
+      g.removeAttribute("id");
+      g.classList.remove("enter");
+      g.classList.add("leaving");
+      g.style.left = `${cur.offsetLeft}px`;
+      g.style.top = `${cur.offsetTop}px`;
+      g.style.width = `${cur.offsetWidth}px`;
+      cur.parentNode.appendChild(g);
+      setTimeout(() => g.remove(), 360);
+    }
+
     render(lyr, e, idx, o) {
-      const { text: tEl, roman: rEl, trans: trEl, next: nEl } = this.els;
+      const { text: tEl, roman: rEl, trans: trEl, next: nEl, gap: gEl } = this.els;
       let text = "", roman = "", trans = "", next = "";
       if (o.placeholder) {
         text = o.placeholder[0]; next = o.placeholder[1] || "";
@@ -95,15 +138,31 @@
       const karaoke = o.karaoke && lyr.synced && idx >= 0 && !o.placeholder && lyr.lines[idx].text;
       const key = `${idx}\u0000${text}\u0000${roman}\u0000${trans}\u0000${karaoke ? 1 : 0}`;
       if (key !== this.key) {
+        const lineChanged = this.key.split("\u0000")[0] !== String(idx);
+        if (lineChanged && o.animate !== false && text !== this.shown) this.ghost();
         this.key = key;
+        this.shown = text;
         if (karaoke) this.tokens = fillSpans(tEl, tokensFor(lyr, idx));
         else { this.tokens = []; tEl.textContent = text; }
         rEl.textContent = roman;
         trEl.textContent = trans;
-        if (o.onLineChange && text) o.onLineChange();
+        if (lineChanged && o.onLineChange && text) o.onLineChange();
       }
       if (this.tokens.length) paint(this.tokens, e);
       if (nEl.textContent !== next) nEl.textContent = next;
+
+      // instrumental break: progress bar toward the next line
+      if (gEl) {
+        const gap = o.placeholder ? null : gapAt(lyr, e, idx);
+        gEl.hidden = !gap;
+        if (gap) {
+          gEl.style.setProperty("--g", gap.p.toFixed(3));
+          const s = Math.ceil(gap.left);
+          const label = s > 0 ? `${s}s` : "";
+          if (gEl.dataset.left !== label) { gEl.dataset.left = label; }
+        }
+        this.els.line?.classList.toggle("resting", !!gap && idx >= 0);
+      }
       return !!(text || next);
     }
   }
@@ -246,5 +305,5 @@
     });
   }
 
-  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, Classic, Stage, pickAccent };
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent };
 })();

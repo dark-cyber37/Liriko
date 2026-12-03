@@ -37,6 +37,12 @@ button { font: inherit; color: inherit; }
   border-top: 1px solid rgba(255,255,255,.06);
   display: flex; justify-content: center; align-items: center; gap: 6px;
 }
+.pv-tag {
+  position: absolute; top: 20px; left: calc(6% + 10px);
+  font: 500 11.5px var(--ui); color: rgba(255,255,255,.7);
+  padding: 2px 9px; border-radius: 999px; background: rgba(0,0,0,.35);
+}
+.pv-tag.live { color: var(--on-accent); background: var(--accent); }
 .taskbar i { width: 12px; height: 12px; border-radius: 3px; background: rgba(255,255,255,.22); }
 .taskbar i.on { background: var(--accent); }
 /* the overlay window, drawn as a faint frame inside the "desktop" */
@@ -52,7 +58,7 @@ button { font: inherit; color: inherit; }
 .win[data-valign="middle"] { align-items: center; }
 .win[data-align="left"] { justify-content: flex-start; }
 .win[data-align="right"] { justify-content: flex-end; }
-.pv-classic { display: flex; flex-direction: column; max-width: 100%; }
+.pv-classic { position: relative; display: flex; flex-direction: column; max-width: 100%; }
 .pv-stage { display: none; position: relative; overflow: hidden; width: 100%; height: 100%; }
 .win[data-layout="stage"] { align-items: stretch; }
 .win[data-layout="stage"] .pv-classic { display: none; }

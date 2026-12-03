@@ -261,6 +261,7 @@ fn set_settings(app: AppHandle, sh: State<'_, Arc<Shared>>, patch: serde_json::V
     }
     next.outline = next.outline.clamp(0.0, 3.0);
     next.stage_lines = next.stage_lines.clamp(3, 9);
+    next.idle_hide_secs = next.idle_hide_secs.min(3600);
     if !matches!(next.layout.as_str(), "classic" | "stage") {
         next.layout = cur.layout.clone();
     }

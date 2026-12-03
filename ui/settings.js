@@ -108,7 +108,7 @@ function showLyricsInfo(l) {
   else {
     const name = l.provider === "musixmatch" ? "Musixmatch" : "LRCLib";
     const of = l.candidateCount > 1 ? `, match ${l.candidateIndex + 1} of ${l.candidateCount}` : "";
-    src.textContent = `${name}${of}: ${l.label}`;
+    src.textContent = `${name} (${R.syncKind(l)})${of}: ${l.label}`;
   }
   $("#next").disabled = !(l && l.candidateCount > 1);
 }
@@ -145,7 +145,8 @@ const LOOP = 12.4;
 
 const pvWin = $("#pv-win");
 const pvClassic = new R.Classic({
-  text: $("#pv-cur .text"), roman: $("#pv-cur .roman"), trans: $("#pv-cur .trans"), next: $("#pv-next .text"),
+  line: $("#pv-cur"), text: $("#pv-cur .text"), roman: $("#pv-cur .roman"), trans: $("#pv-cur .trans"),
+  next: $("#pv-next .text"), gap: $("#pv-gap"),
 });
 const pvStage = new R.Stage($("#pv-stage"), $("#pv-col"));
 
@@ -155,6 +156,8 @@ function applyPreviewStyle() {
   pvWin.dataset.font = settings.font || "bahnschrift";
   pvWin.dataset.layout = settings.layout || "classic";
   pvWin.classList.toggle("no-next", settings.showNext === false);
+  pvWin.classList.toggle("spacious", !!settings.spacious);
+  pvWin.classList.toggle("backdrop", !!settings.backdrop);
   pvWin.style.setProperty("--fs", (settings.fontScale || 1) * 0.62);
   pvWin.style.setProperty("--ol", settings.outline ?? 1);
   pvWin.style.setProperty("--main", settings.textColor || "#ffffff");
@@ -163,16 +166,38 @@ function applyPreviewStyle() {
 }
 
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pvTag = $("#pv-tag");
+
+// Real lyrics of the song playing now, when we have them; otherwise the sample.
+function liveLyrics() {
+  return track && lyrics && lyrics.status === "ok" && lyrics.trackId === track.id && lyrics.lines?.length ? lyrics : null;
+}
+function liveElapsed() {
+  let e = track.elapsedSec;
+  if (track.playing) e += (Date.now() - track.sampledAtMs) / 1000;
+  if (track.durationSec > 0) e = Math.min(e, track.durationSec);
+  return e - (lyrics.offset || 0);
+}
+
+let lastSrc = null;
 function tick(now) {
-  const e = reduceMotion ? 1.9 : (now / 1000) % LOOP;
-  const idx = R.lineIndex(SAMPLE, e);
+  const live = liveLyrics();
+  const src = live || SAMPLE;
+  if (src !== lastSrc) {
+    lastSrc = src;
+    pvClassic.reset(); pvStage.reset();
+    pvTag.textContent = live ? "Live: your song" : "Sample lyrics";
+    pvTag.classList.toggle("live", !!live);
+  }
+  const e = live ? liveElapsed() : reduceMotion ? 1.9 : (now / 1000) % LOOP;
+  const idx = R.lineIndex(src, e, track?.durationSec);
   const o = {
     karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate,
     valign: settings.valign || "bottom", stageLines: settings.stageLines || 5,
   };
-  if (settings.layout === "stage") pvStage.render(SAMPLE, e, idx, o);
-  else pvClassic.render(SAMPLE, e, idx, o);
-  if (!reduceMotion) requestAnimationFrame(tick);
+  if (settings.layout === "stage") pvStage.render(src, e, idx, o);
+  else pvClassic.render(src, e, idx, o);
+  requestAnimationFrame(tick);
 }
 
 // ---------- start ----------

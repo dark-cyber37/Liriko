@@ -15,9 +15,11 @@
         <div class="pv-classic lyr" id="pv-box">
           <div class="line cur" id="pv-cur"><div class="text"></div><div class="roman"></div><div class="trans"></div></div>
           <div class="line next" id="pv-next"><div class="text"></div></div>
+          <div class="gap" id="pv-gap" hidden><i></i></div>
         </div>
         <div class="pv-stage lyr" id="pv-stage"><div id="pv-col"></div></div>
       </div>
+      <div class="pv-tag" id="pv-tag">Sample lyrics</div>
       <div class="taskbar" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i></div>
     </div>
     <div class="nowbar">
@@ -109,6 +111,14 @@
           <input type="checkbox" class="switch" data-key="karaoke">
         </label>
         <label class="row">
+          <div class="lbl">Readable spacing<small>More room between letters, words and lines.</small></div>
+          <input type="checkbox" class="switch" data-key="spacious">
+        </label>
+        <label class="row">
+          <div class="lbl">Solid background<small>A dark box behind the lyrics, for busy wallpapers.</small></div>
+          <input type="checkbox" class="switch" data-key="backdrop">
+        </label>
+        <label class="row">
           <div class="lbl">Accent from album art</div>
           <input type="checkbox" class="switch" data-key="artColors">
         </label>
@@ -161,6 +171,12 @@
           <div class="lbl">Fade when the mouse is over the lyrics</div>
           <input type="checkbox" class="switch" data-key="hoverHide">
         </label>
+        <div class="row">
+          <div class="lbl">Hide when no music plays for<small>Comes back as soon as a song starts.</small></div>
+          <div class="seg" data-key="idleHideSecs" data-type="number">
+            <button value="0">Never</button><button value="15">15 s</button><button value="30">30 s</button><button value="60">1 min</button><button value="300">5 min</button>
+          </div>
+        </div>
         <label class="row">
           <div class="lbl">Always on top</div>
           <input type="checkbox" class="switch" data-key="alwaysOnTop">

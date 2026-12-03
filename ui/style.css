@@ -29,7 +29,7 @@ html, body {
 [data-align="right"]  #col { align-items: flex-end; }
 #cover, #meta { display: none; }
 
-#box { display: flex; flex-direction: column; max-width: 100%; gap: 2px; }
+#box { position: relative; display: flex; flex-direction: column; max-width: 100%; gap: 2px; }
 #kstage { display: none; }
 
 /* karaoke stage fills the window */
@@ -61,6 +61,20 @@ html, body {
 @media (prefers-reduced-motion: reduce) { .enter { animation: none; } }
 
 .hovered #card { opacity: .05; }
+.music-paused #card { opacity: .5; }
+.idle:not(.move) #card { opacity: 0; transition: opacity 1.2s ease; }
+#pausemark {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 4px;
+  font: 600 calc(12px * var(--fs)) var(--sub-font);
+  color: #fff; filter: var(--halo);
+}
+#pausemark::before {
+  content: ""; width: calc(9px * var(--fs)); height: calc(10px * var(--fs));
+  border-left: calc(3px * var(--fs)) solid currentColor; border-right: calc(3px * var(--fs)) solid currentColor;
+  box-sizing: border-box;
+}
+#pausemark[hidden] { display: none; }
 .paused #card { display: none; }
 
 /* ---------- mini-window mode: a small player card ---------- */
@@ -85,7 +99,10 @@ html, body {
 .mini #col { flex: 1; align-items: stretch; }
 .mini #meta { display: block; margin-bottom: 6px; }
 .mini #m-title { font: 600 14px/1.25 var(--lyric-font); font-stretch: var(--lyric-stretch); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini #m-artist { font: 400 12px/1.3 var(--sub-font); color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini #m-sub { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.mini #badge { flex: none; font: 500 10.5px/1.2 var(--sub-font); color: color-mix(in srgb, var(--accent) 80%, white); }
+.mini .gap, .mini #pausemark { display: none; }
+.mini #m-artist { min-width: 0; font: 400 12px/1.3 var(--sub-font); color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini .lyr, .mini .lyr .line, .mini .kline { align-items: flex-start; text-align: left; transform-origin: left center; }
 .mini .lyr .text, .mini .lyr .roman, .mini .lyr .trans, .mini #status { filter: none; }
 .mini .cur .text { font-size: calc(20px * var(--fs)); }
