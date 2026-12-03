@@ -405,6 +405,17 @@ function tick(now) {
     for (const el of $$(".note")) el.textContent = el.textContent.replace("Win", "Cmd");
   }
 
+  // version + release channel, bottom of the sidebar
+  invoke("app_info").then((i) => {
+    const names = { stable: "Stable", beta: "Beta", dev: "Dev build", local: "Local build" };
+    const el = $("#about");
+    el.textContent = "";
+    const v = document.createElement("strong"); v.textContent = `Liriko ${i.version}`;
+    const ch = document.createElement("span"); ch.className = `ch ${i.channel}`;
+    ch.textContent = (names[i.channel] || i.channel) + (i.build && i.channel !== "stable" ? ` #${i.build}` : "");
+    el.append(v, ch);
+  }).catch(() => {});
+
   const mons = await invoke("list_monitors");
   const box = $("#monitors");
   if (!mons.length) box.textContent = "Only one screen found";
