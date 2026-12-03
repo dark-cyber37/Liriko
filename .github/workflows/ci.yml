@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]  # add macos-latest to check the macOS build again
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

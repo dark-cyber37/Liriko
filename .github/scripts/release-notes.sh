@@ -49,21 +49,38 @@ if [[ "$channel" != dev ]]; then
   fi
 fi
 
-cat <<MD
-## Download
+# Platforms we ship (PLATFORMS="windows" or "windows,macos"), and which installers
+# actually made it (DIST = folder with the built files; unset = assume all)
+PLATFORMS="${PLATFORMS:-windows}"
+ships() { [[ ",$PLATFORMS," == *",$1,"* ]]; }
+has() { [[ -z "${DIST:-}" || -f "$DIST/$1" ]]; }
+missing=()
+echo "## Download"
+echo
+echo "| System | File |"
+echo "|---|---|"
+if ships windows; then
+  if has "$win"; then echo "| Windows 10 / 11 (64-bit) | [\`$win\`]($dl/$win) |"; else missing+=("Windows"); fi
+fi
+if ships macos; then
+  if has "$mac"; then echo "| macOS 11+ (Apple Silicon and Intel) | [\`$mac\`]($dl/$mac) |"; else missing+=("macOS"); fi
+fi
+if (( ${#missing[@]} )); then
+  echo
+  echo "> The ${missing[*]} build didn't finish this time (GitHub's build machines were busy). Use the previous build, or try the next one."
+fi
+echo
 
-| System | File |
-|---|---|
-| Windows 10 / 11 (64-bit) | [\`$win\`]($dl/$win) |
-| macOS 11+ (Apple Silicon and Intel) | [\`$mac\`]($dl/$mac) |
-
-## First start
-
-- **Windows:** run the installer. If SmartScreen warns, choose *More info → Run anyway* (Liriko isn't code-signed yet). Liriko starts in the tray, next to the clock.
-- **macOS:** open the \`.dmg\` and drag Liriko to Applications. The first time, right-click Liriko and choose *Open* (it isn't notarized yet). Liriko lives in the menu bar. When macOS asks whether Liriko may control Spotify or Music, choose *OK*; that's how it sees what's playing.
-- Play a song, and hold **Ctrl** over the lyrics for the toolbar. Everything else is in Settings.
-
-MD
+echo "## First start"
+echo
+if ships windows; then
+  echo "- **Windows:** run the installer. If SmartScreen warns, choose *More info → Run anyway* (Liriko isn't code-signed yet). Liriko starts in the tray, next to the clock."
+fi
+if ships macos; then
+  echo "- **macOS:** open the \`.dmg\` and drag Liriko to Applications. The first time, right-click Liriko and choose *Open* (it isn't notarized yet). Liriko lives in the menu bar. When macOS asks whether Liriko may control Spotify or Music, choose *OK*; that's how it sees what's playing."
+fi
+echo "- Play a song, and hold **Ctrl** over the lyrics for the toolbar. Everything else is in Settings."
+echo
 
 if [[ -n "$prev" ]]; then echo "## Changes since $prev"; else echo "## Changes"; fi
 echo

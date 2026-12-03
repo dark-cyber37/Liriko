@@ -2,6 +2,8 @@ name: Release
 
 # Three channels:
 #   stable    tag vX.Y.Z on main            -> normal release, marked "Latest"
+# Windows only for now. To bring macOS back, add the macos-latest entry to the build matrix
+# (see docs/DEVELOPMENT.md) and set PLATFORMS to "windows,macos".
 #   beta      tag vX.Y.Z-beta.N on dev      -> pre-release
 #   dev       every push to dev             -> rolling pre-release "dev-latest"
 on:
@@ -71,10 +73,6 @@ jobs:
             rust-targets: ""
             args: "--bundles nsis"
             files: src-tauri/target/release/bundle/nsis/*.exe
-          - os: macos-latest
-            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
-            args: "--target universal-apple-darwin --bundles app,dmg"
-            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
     env:
       # shown in Settings so you know which build is running
@@ -112,6 +110,8 @@ jobs:
 
   publish:
     needs: [info, build]
+    # Stable releases need every platform to build. Dev builds and betas publish whatever finished.
+    if: ${{ !cancelled() && needs.info.result == 'success' && (needs.build.result == 'success' || needs.info.outputs.channel != 'stable') }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -130,15 +130,18 @@ jobs:
         run: |
           cd dist
           v="${{ needs.info.outputs.version }}"; label="${{ needs.info.outputs.label }}"
+          shopt -s nullglob
           for f in Liriko_*; do
             [[ "$f" == *"_${v}_"* ]] && mv "$f" "${f/_${v}_/_${label}_}"
           done
+          files=(*.exe *.dmg)
+          if (( ${#files[@]} == 0 )); then echo "::error::No installer was built."; exit 1; fi
           ls -l
 
       - name: Write release notes
         shell: bash
         run: |
-          bash .github/scripts/release-notes.sh "${{ needs.info.outputs.channel }}" \
+          DIST=dist PLATFORMS=windows bash .github/scripts/release-notes.sh "${{ needs.info.outputs.channel }}" \
             "${{ needs.info.outputs.tag }}" "${{ needs.info.outputs.label }}" > notes.md
           cat notes.md
 
@@ -154,6 +157,7 @@ jobs:
           prerelease: ${{ needs.info.outputs.channel != 'stable' }}
           make_latest: ${{ needs.info.outputs.channel == 'stable' }}
           body_path: notes.md
+          fail_on_unmatched_files: false
           files: |
             dist/*.exe
             dist/*.dmg

@@ -1,6 +1,6 @@
 # Liriko
 
-Floating, click-through synced lyrics for the song you're playing, on **Windows** and **macOS**.
+Floating, click-through synced lyrics for the song you're playing, on **Windows**. (macOS support is in the code; ready-made Mac downloads come later.)
 
 - Lyrics float over everything and never block your clicks. They fade when your mouse is over them.
 - Word-by-word karaoke fill, a scrolling karaoke stage, or a small mini player with the album cover.
@@ -14,7 +14,6 @@ Get the latest version from **[Releases](../../releases/latest)**:
 | System | File | First start |
 |---|---|---|
 | Windows 10/11 | `Liriko_x.y.z_x64-setup.exe` | Run the installer. If SmartScreen warns, choose *More info → Run anyway*. |
-| macOS 11+ (Apple Silicon and Intel) | `Liriko_x.y.z_universal.dmg` | Drag Liriko to Applications. The app is not signed yet: right-click it and choose *Open* the first time. |
 
 ### Release channels
 
@@ -29,7 +28,7 @@ Settings shows which channel and build you're running, at the bottom of the side
 ## What it can follow
 
 - **Windows:** anything that shows in the Windows media controls: Spotify, Apple Music, YouTube Music and other players, and browsers.
-- **macOS:** Spotify and Apple Music. The first time, macOS asks if Liriko may control them. Choose *OK*.
+- **macOS** (build it yourself for now): Spotify and Apple Music. The first time, macOS asks if Liriko may control them. Choose *OK*.
 
 ## Use
 

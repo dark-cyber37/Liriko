@@ -13,7 +13,16 @@ Flow: work on `dev` → CI is green and you've tried it → merge `dev` into `ma
 
 ## Releases
 
-One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) and macOS (universal `.dmg`) for three channels:
+One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) for three channels. macOS builds are switched off for now (GitHub's Mac runners kept failing); the macOS code stays in the app. To switch them back on, add this to the build matrix in `release.yml` and `ci.yml`, and set `PLATFORMS=windows,macos` for the notes:
+
+```yaml
+          - os: macos-latest
+            rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
+            args: "--target universal-apple-darwin --bundles app,dmg"
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+```
+
+Channels:
 
 | Channel | Trigger | GitHub release | Files |
 |---|---|---|---|
