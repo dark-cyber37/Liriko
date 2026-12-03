@@ -61,21 +61,6 @@ jobs:
             echo "title=$title";     echo "label=$label"
           } >> "$GITHUB_OUTPUT"
 
-          # Notes for dev builds: everything since the last stable release
-          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || true)
-          {
-            echo "Automatic build of the \`dev\` branch at ${GITHUB_SHA::7}. It may be unstable."
-            echo
-            if [[ -n "$last" ]]; then echo "Changes since $last:"; else echo "Changes:"; fi
-            echo
-            git log --no-merges --format='- %s (%h)' ${last:+$last..}HEAD | head -60
-          } > notes.md
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: notes
-          path: notes.md
-
   build:
     needs: info
     strategy:
@@ -131,6 +116,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -146,6 +135,13 @@ jobs:
           done
           ls -l
 
+      - name: Write release notes
+        shell: bash
+        run: |
+          bash .github/scripts/release-notes.sh "${{ needs.info.outputs.channel }}" \
+            "${{ needs.info.outputs.tag }}" "${{ needs.info.outputs.label }}" > notes.md
+          cat notes.md
+
       - name: Replace the previous dev build
         if: needs.info.outputs.channel == 'dev'
         run: gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
@@ -157,8 +153,7 @@ jobs:
           name: ${{ needs.info.outputs.title }}
           prerelease: ${{ needs.info.outputs.channel != 'stable' }}
           make_latest: ${{ needs.info.outputs.channel == 'stable' }}
-          generate_release_notes: ${{ needs.info.outputs.channel != 'dev' }}
-          body_path: ${{ needs.info.outputs.channel == 'dev' && 'dist/notes.md' || '' }}
+          body_path: notes.md
           files: |
             dist/*.exe
             dist/*.dmg

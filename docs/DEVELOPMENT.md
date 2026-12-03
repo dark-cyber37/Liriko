@@ -23,6 +23,8 @@ One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) and
 
 The installer version is always the plain `X.Y.Z` (Windows installers need that). For dev builds it comes from `src-tauri/tauri.conf.json` on `dev`, which should be the *next* version. Bump it after each stable release.
 
+Release text comes from `.github/scripts/release-notes.sh`: channel intro, download table with direct links, first-start help for Windows and macOS, and the commits since the previous release. For a stable or beta, write highlights in `.github/release-notes/<tag>.md` before tagging; they go at the top.
+
 Builds get `LIRIKO_CHANNEL` and `LIRIKO_BUILD` at compile time; the settings window shows them (`app_info` command). Your own `cargo run` builds show as "Local build".
 
 ## Requirements
