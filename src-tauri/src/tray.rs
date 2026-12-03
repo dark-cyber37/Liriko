@@ -4,7 +4,8 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
-pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
+/// Build the whole tray menu from the current settings (also used to rebuild it).
+fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
     let s = sh.settings.lock().unwrap().clone();
     let none = None::<&str>;
 
@@ -39,6 +40,14 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
     let monitor_refs: Vec<&dyn IsMenuItem<Wry>> = monitor_items.iter().map(|m| m as &dyn IsMenuItem<Wry>).collect();
     let monitors = Submenu::with_items(app, "Move to monitor", !monitor_refs.is_empty(), &monitor_refs)?;
 
+    // "Look" submenu: saved theme presets.
+    let mut preset_items: Vec<MenuItem<Wry>> = Vec::new();
+    for (i, p) in s.presets.iter().enumerate() {
+        preset_items.push(MenuItem::with_id(app, format!("preset:{i}"), &p.name, true, none)?);
+    }
+    let preset_refs: Vec<&dyn IsMenuItem<Wry>> = preset_items.iter().map(|m| m as &dyn IsMenuItem<Wry>).collect();
+    let looks = Submenu::with_items(app, "Look", !preset_refs.is_empty(), &preset_refs)?;
+
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
@@ -48,7 +57,7 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         app,
         &[
             &move_mode, &mini_mode, &monitors, &hover_hide, &always_on_top, &paused, &sep1,
-            &stage, &karaoke, &romanize, &latin, &translate, &exclude, &sep2,
+            &looks, &stage, &karaoke, &romanize, &latin, &translate, &exclude, &sep2,
             &next, &tap, &settings, &sep3,
             &autostart, &sep4, &quit,
         ],
@@ -67,7 +76,18 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         paused: paused.clone(),
         autostart: autostart.clone(),
     });
+    Ok(menu)
+}
 
+/// Rebuild the tray menu (after presets change).
+pub fn rebuild(app: &AppHandle, sh: &Shared) {
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id("liriko"), make_menu(app, sh)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
+    let menu = make_menu(app, &sh)?;
     let icon = app
         .default_window_icon()
         .cloned()
@@ -82,6 +102,10 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
             let id = event.id.as_ref();
             if let Some(i) = id.strip_prefix("mon:").and_then(|n| n.parse::<usize>().ok()) {
                 crate::move_to_monitor(app, &sh, i);
+                return;
+            }
+            if let Some(i) = id.strip_prefix("preset:").and_then(|n| n.parse::<usize>().ok()) {
+                crate::apply_preset(app, &sh, i);
                 return;
             }
             match id {

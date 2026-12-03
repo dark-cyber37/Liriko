@@ -148,7 +148,7 @@ function applySettings(s) {
   settings = s || {};
   const root = document.documentElement.style;
   root.setProperty("--fs", settings.fontScale || 1);
-  root.setProperty("--ol", settings.outline ?? 1);
+  applyOutline();
   root.setProperty("--main", settings.textColor || "#ffffff");
   body.dataset.align = settings.align || "center";
   body.dataset.valign = settings.valign || "bottom";
@@ -164,6 +164,15 @@ function applySettings(s) {
   if (prevArt !== settings.artColors) applyArt();
   classic.reset();
   stage.reset();
+}
+
+// Smart contrast: brighter background behind the lyrics -> stronger outline.
+let luma = -1;
+function applyOutline() {
+  const base = settings.outline ?? 1;
+  const boost = luma >= 0 ? 1 + Math.max(0, luma - 0.45) * 2.6 : 1;
+  document.documentElement.style.setProperty("--ol", (base * boost).toFixed(2));
+  body.classList.toggle("bright-bg", luma > 0.72 && !settings.backdrop);
 }
 
 // Tell Rust where the lyrics are, so "hide on hover" only reacts to them.
@@ -236,6 +245,8 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("art", (e) => { art = e.payload; applyArt(); });
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
+  await listen("fullscreen", (e) => body.classList.toggle("fullscreen", !!e.payload));
+  await listen("backdrop_luma", (e) => { luma = Number(e.payload); applyOutline(); });
   await listen("interactive", (e) => {
     interactive = !!e.payload;
     body.classList.toggle("interactive", interactive);

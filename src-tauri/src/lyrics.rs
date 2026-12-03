@@ -447,3 +447,126 @@ pub fn tap_sync(app: &AppHandle, sh: &Arc<Shared>) {
     let short: String = text.chars().take(28).collect();
     let _ = app.emit("toast", format!("Synced to \u{201c}{short}\u{201d} ({:+.2} s)", value));
 }
+
+// ---------- manual search ----------
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub index: usize,
+    pub provider: String,
+    pub label: String,
+    /// "word-synced" | "synced" | "plain" | "instrumental"
+    pub kind: String,
+    pub duration: f64,
+    pub preview: String,
+}
+
+fn kind_of(c: &Candidate) -> &'static str {
+    if c.richsync.is_some() {
+        "word-synced"
+    } else if c.synced.is_some() {
+        "synced"
+    } else if c.instrumental && c.plain.is_none() {
+        "instrumental"
+    } else {
+        "plain"
+    }
+}
+
+/// Search LRCLib + Musixmatch for what the user typed. No automatic filtering:
+/// the user picks the right one.
+pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<SearchHit> {
+    let artist = artist.trim().to_string();
+    let title = title.trim().to_string();
+    let mut list: Vec<Candidate> = Vec::new();
+
+    let mut results: Vec<Value> = Vec::new();
+    if !title.is_empty() {
+        let q = [("track_name", title.as_str()), ("artist_name", artist.as_str())];
+        if let Some(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+            results.extend(a);
+        }
+    }
+    if results.len() < 3 {
+        let both = format!("{artist} {title}");
+        let q = [("q", both.trim())];
+        if let Some(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+            results.extend(a);
+        }
+    }
+    for v in results.iter() {
+        if let Some(c) = cand_from_lrclib(v) {
+            let dup = list.iter().any(|o| o.synced == c.synced && o.plain == c.plain);
+            if !dup {
+                list.push(c);
+            }
+        }
+        if list.len() >= 15 {
+            break;
+        }
+    }
+    list.sort_by_key(|c| match kind_of(c) {
+        "word-synced" => 0,
+        "synced" => 1,
+        "plain" => 2,
+        _ => 3,
+    });
+
+    if !title.is_empty() {
+        let karaoke = sh.settings.lock().unwrap().karaoke;
+        let probe = Track { artist: artist.clone(), title: title.clone(), ..Default::default() };
+        if let Some(m) = crate::musixmatch::fetch(sh, &probe, karaoke).await {
+            list.insert(0, m);
+        }
+    }
+
+    let hits = list
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let (_, lines) = build_lines(c);
+            let preview = lines
+                .iter()
+                .filter(|l| !l.text.is_empty())
+                .take(2)
+                .map(|l| l.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" / ");
+            SearchHit {
+                index: i,
+                provider: c.provider.clone(),
+                label: c.label.clone(),
+                kind: kind_of(c).into(),
+                duration: c.duration,
+                preview,
+            }
+        })
+        .collect();
+    *sh.search.lock().unwrap() = list;
+    hits
+}
+
+/// Use one search result for the song playing now (and remember it in the cache).
+pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Result<(), String> {
+    let cand = sh.search.lock().unwrap().get(index).cloned().ok_or("Search again, the results are gone")?;
+    let track = sh.current_track().ok_or("Play the song first, then pick its lyrics")?;
+    let list = {
+        let mut g = sh.candidates.lock().unwrap();
+        if g.track_id != track.id {
+            g.track_id = track.id.clone();
+            g.list.clear();
+        }
+        g.list.retain(|x| !(x.synced == cand.synced && x.plain == cand.plain && x.richsync == cand.richsync));
+        g.list.insert(0, cand);
+        g.index = 0;
+        g.list.clone()
+    };
+    if let Ok(s) = serde_json::to_string(&list) {
+        let _ = std::fs::write(cache_path(sh, &track), s);
+    }
+    let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
+    tauri::async_runtime::spawn(async move { apply_candidate(app2, sh2, id, 0).await });
+    let _ = app.emit("toast", "Lyrics picked and saved for this song");
+    Ok(())
+}

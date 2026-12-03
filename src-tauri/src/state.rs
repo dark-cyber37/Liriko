@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::Instant;
 use std::sync::Mutex;
@@ -48,6 +48,16 @@ pub struct Settings {
     pub idle_hide_secs: u32,
     /// Show romanized (Latin) text as the main line, original script small underneath.
     pub latin_first: bool,
+    /// Hide while a fullscreen app (game, video) is in front on the same screen.
+    pub hide_fullscreen: bool,
+    /// Read the screen behind the lyrics and strengthen the outline on bright backgrounds.
+    pub auto_contrast: bool,
+    /// Saved looks ("theme presets").
+    pub presets: Vec<Preset>,
+    /// First-run guide finished.
+    pub onboarded: bool,
+    /// action -> shortcut, e.g. "stage" -> "Ctrl+Alt+K"
+    pub hotkeys: BTreeMap<String, String>,
     pub excluded_langs: Vec<String>,
     pub window: Option<WinRect>,
     pub mini_window: Option<WinRect>,
@@ -80,12 +90,63 @@ impl Default for Settings {
             backdrop: false,
             idle_hide_secs: 30,
             latin_first: false,
+            hide_fullscreen: true,
+            auto_contrast: false,
+            presets: default_presets(),
+            onboarded: false,
+            hotkeys: default_hotkeys(),
             excluded_langs: vec!["en".into(), "id".into()],
             window: None,
             mini_window: None,
             move_mode: false,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Preset {
+    pub name: String,
+    /// Subset of settings (camelCase keys), applied as a patch.
+    pub look: serde_json::Value,
+}
+
+pub fn default_presets() -> Vec<Preset> {
+    use serde_json::json;
+    vec![
+        Preset {
+            name: "Desk".into(),
+            look: json!({ "layout": "classic", "align": "center", "valign": "bottom", "font": "bahnschrift",
+                          "fontScale": 1.0, "outline": 1.0, "backdrop": false, "showNext": true, "karaoke": true }),
+        },
+        Preset {
+            name: "Gaming".into(),
+            look: json!({ "layout": "classic", "align": "right", "valign": "top", "font": "segoe",
+                          "fontScale": 0.8, "outline": 1.4, "backdrop": true, "showNext": false, "karaoke": false }),
+        },
+        Preset {
+            name: "Karaoke night".into(),
+            look: json!({ "layout": "stage", "align": "center", "valign": "middle", "font": "bahnschrift",
+                          "fontScale": 1.35, "outline": 1.2, "backdrop": false, "stageLines": 5, "karaoke": true }),
+        },
+    ]
+}
+
+pub fn default_hotkeys() -> BTreeMap<String, String> {
+    [
+        ("tap", "Ctrl+Alt+T"),
+        ("stage", "Ctrl+Alt+K"),
+        ("align", "Ctrl+Alt+A"),
+        ("toggle", "Ctrl+Alt+L"),
+        ("unlock", "Ctrl+Alt+U"),
+        ("mini", "Ctrl+Alt+M"),
+        ("next", "Ctrl+Alt+N"),
+        ("earlier", "Ctrl+Alt+Left"),
+        ("later", "Ctrl+Alt+Right"),
+        ("reset_offset", "Ctrl+Alt+0"),
+    ]
+    .into_iter()
+    .map(|(a, k)| (a.to_string(), k.to_string()))
+    .collect()
 }
 
 #[derive(Clone, Debug, Serialize, Default)]
@@ -205,6 +266,10 @@ pub struct Shared {
     pub tray: Mutex<Option<TrayItems>>,
     /// Last time the overlay window was moved (for snap-to-edges after a drag).
     pub last_move: Mutex<Option<Instant>>,
+    /// Results of the last manual lyrics search.
+    pub search: Mutex<Vec<Candidate>>,
+    /// Registered global shortcut id -> action.
+    pub hotkey_ids: Mutex<HashMap<u32, String>>,
     pub http: reqwest::Client,
     pub data_dir: PathBuf,
 }
@@ -216,6 +281,9 @@ impl Shared {
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
         s.move_mode = false;
+        for (action, keys) in default_hotkeys() {
+            s.hotkeys.entry(action).or_insert(keys);
+        }
         if !(0.5..=3.0).contains(&s.font_scale) {
             s.font_scale = 1.0;
         }

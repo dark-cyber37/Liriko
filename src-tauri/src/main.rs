@@ -1,11 +1,25 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod contrast;
 mod enrich;
+mod hotkeys;
 mod hover;
 mod lyrics;
 mod musixmatch;
+mod playback;
 mod screen;
+// "now playing" source: Windows media controls, or Spotify/Music on macOS
+#[cfg(windows)]
 mod smtc;
+#[cfg(target_os = "macos")]
+#[path = "nowplaying_mac.rs"]
+mod smtc;
+#[cfg(not(any(windows, target_os = "macos")))]
+mod smtc {
+    // No now-playing source on this platform yet.
+    pub fn run(_app: tauri::AppHandle, _sh: std::sync::Arc<crate::state::Shared>) {}
+}
 mod state;
 mod tray;
 mod util;
@@ -15,7 +29,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 /// Port used only to make sure a single Liriko runs at a time.
 const INSTANCE_PORT: u16 = 47613;
@@ -25,19 +39,6 @@ const MINI_SIZE: (f64, f64) = (460.0, 150.0);
 const TRAY_ON: &[u8] = include_bytes!("../icons/tray-on.png");
 const TRAY_OFF: &[u8] = include_bytes!("../icons/tray-off.png");
 const TRAY_HIDDEN: &[u8] = include_bytes!("../icons/tray-hidden.png");
-
-const HOTKEYS: [(Code, &str); 10] = [
-    (Code::KeyT, "tap"),
-    (Code::KeyK, "stage"),
-    (Code::KeyA, "align"),
-    (Code::KeyL, "toggle"),
-    (Code::KeyU, "unlock"),
-    (Code::KeyM, "mini"),
-    (Code::KeyN, "next"),
-    (Code::ArrowLeft, "earlier"),
-    (Code::ArrowRight, "later"),
-    (Code::Digit0, "reset_offset"),
-];
 
 fn rect_of(win: &WebviewWindow) -> Option<WinRect> {
     let p = win.outer_position().ok()?;
@@ -62,6 +63,7 @@ pub fn remember_window(app: &AppHandle, sh: &Shared) {
     }
 }
 
+#[cfg(windows)]
 fn set_autostart(on: bool) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -74,6 +76,37 @@ fn set_autostart(on: bool) {
     };
     let _ = std::process::Command::new("reg").args(&args).creation_flags(CREATE_NO_WINDOW).status();
 }
+
+/// macOS: a LaunchAgent starts Liriko at login.
+#[cfg(target_os = "macos")]
+fn set_autostart(on: bool) {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let dir = std::path::PathBuf::from(home).join("Library/LaunchAgents");
+    let plist = dir.join("app.liriko.plist");
+    if !on {
+        let _ = std::fs::remove_file(plist);
+        return;
+    }
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    let exe = exe.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let body = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>app.liriko</string>
+  <key>ProgramArguments</key><array><string>{exe}</string></array>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+"#
+    );
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(plist, body);
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn set_autostart(_on: bool) {}
 
 /// Tray icon + tooltip follow the state: lyrics showing, none found, or hidden.
 pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
@@ -182,8 +215,15 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
 
     sh.save_settings();
     let current = sh.settings.lock().unwrap().clone();
+    if old.presets != new.presets {
+        tray::rebuild(app, sh);
+    }
     tray::sync(sh, &current);
     refresh_tray(app, sh);
+    if old.hotkeys != new.hotkeys {
+        let problems = hotkeys::register(app, sh);
+        let _ = app.emit("hotkey_problems", problems);
+    }
     let _ = app.emit("settings", &current);
 
     if old.romanize != new.romanize
@@ -238,7 +278,7 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
+pub fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
     match action {
         "toggle" => update_settings(app, sh, |s| s.paused = !s.paused),
         "unlock" => update_settings(app, sh, |s| s.move_mode = !s.move_mode),
@@ -273,8 +313,8 @@ fn get_snapshot(sh: State<'_, Arc<Shared>>) -> serde_json::Value {
     })
 }
 
-#[tauri::command]
-fn set_settings(app: AppHandle, sh: State<'_, Arc<Shared>>, patch: serde_json::Value) -> Result<(), String> {
+/// Merge a partial settings object (camelCase keys) into the settings, validate, apply.
+pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Value) -> Result<(), String> {
     let cur = sh.settings.lock().unwrap().clone();
     let mut v = serde_json::to_value(&cur).map_err(|e| e.to_string())?;
     if let (Some(obj), Some(p)) = (v.as_object_mut(), patch.as_object()) {
@@ -301,8 +341,47 @@ fn set_settings(app: AppHandle, sh: State<'_, Arc<Shared>>, patch: serde_json::V
     if !matches!(next.valign.as_str(), "top" | "middle" | "bottom") {
         next.valign = cur.valign.clone();
     }
-    update_settings(&app, sh.inner(), move |s| *s = next);
+    update_settings(app, sh, move |s| *s = next);
     Ok(())
+}
+
+#[tauri::command]
+fn set_settings(app: AppHandle, sh: State<'_, Arc<Shared>>, patch: serde_json::Value) -> Result<(), String> {
+    patch_settings(&app, sh.inner(), &patch)
+}
+
+/// Apply a saved look by its position in the preset list.
+pub fn apply_preset(app: &AppHandle, sh: &Arc<Shared>, index: usize) {
+    let preset = sh.settings.lock().unwrap().presets.get(index).cloned();
+    if let Some(p) = preset {
+        if patch_settings(app, sh, &p.look).is_ok() {
+            let _ = app.emit("toast", format!("Look: {}", p.name));
+        }
+    }
+}
+
+#[tauri::command]
+fn apply_preset_cmd(app: AppHandle, sh: State<'_, Arc<Shared>>, index: usize) {
+    apply_preset(&app, sh.inner(), index);
+}
+
+#[tauri::command]
+async fn search_lyrics(
+    sh: State<'_, Arc<Shared>>,
+    artist: String,
+    title: String,
+) -> Result<Vec<lyrics::SearchHit>, String> {
+    Ok(lyrics::search(sh.inner(), artist, title).await)
+}
+
+#[tauri::command]
+fn use_search_result(app: AppHandle, sh: State<'_, Arc<Shared>>, index: usize) -> Result<(), String> {
+    lyrics::use_search_result(&app, sh.inner(), index)
+}
+
+#[tauri::command]
+fn hotkey_problems(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Vec<String> {
+    hotkeys::register(&app, sh.inner())
 }
 
 #[tauri::command]
@@ -363,6 +442,12 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     lyrics::tap_sync(&app, sh.inner());
 }
 
+/// "windows" | "macos" | "linux": the UI hides options that don't apply.
+#[tauri::command]
+fn platform() -> &'static str {
+    std::env::consts::OS
+}
+
 #[tauri::command]
 fn lock_window(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     update_settings(&app, sh.inner(), |s| s.move_mode = false);
@@ -402,6 +487,8 @@ fn main() {
                 hit_rect: Mutex::new(None),
                 tray: Mutex::new(None),
                 last_move: Mutex::new(None),
+                search: Mutex::new(Vec::new()),
+                hotkey_ids: Mutex::new(Default::default()),
                 http,
                 data_dir,
             });
@@ -422,25 +509,29 @@ fn main() {
             tray::build(&handle, sh.clone())?;
             refresh_tray(&handle, &sh);
 
-            // Global hotkeys: Ctrl+Alt + T/K/A/L/U/M/N/←/→/0
-            let mods = Modifiers::CONTROL | Modifiers::ALT;
+            // Global hotkeys (editable in Settings → Shortcuts)
             handle.plugin(
                 tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app, shortcut, event| {
+                    .with_handler(|app, shortcut, event| {
                         if event.state() != ShortcutState::Pressed {
                             return;
                         }
                         let sh = app.state::<Arc<Shared>>().inner().clone();
-                        for (code, action) in HOTKEYS {
-                            if shortcut.matches(mods, code) {
-                                hotkey(app, &sh, action);
-                            }
+                        let action = sh.hotkey_ids.lock().unwrap().get(&shortcut.id()).cloned();
+                        if let Some(action) = action {
+                            hotkey(app, &sh, &action);
                         }
                     })
                     .build(),
             )?;
-            for (code, _) in HOTKEYS {
-                let _ = handle.global_shortcut().register(Shortcut::new(Some(mods), code));
+            hotkeys::register(&handle, &sh);
+
+            // First run: open settings with the guide.
+            if !settings.onboarded {
+                let a = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = open_settings_window(&a);
+                });
             }
 
             // Another copy was started: just say hi from this one.
@@ -461,6 +552,11 @@ fn main() {
             {
                 let (a, s) = (handle.clone(), sh.clone());
                 std::thread::spawn(move || hover::run(a, s));
+            }
+            #[cfg(windows)]
+            {
+                let (a, s) = (handle.clone(), sh.clone());
+                std::thread::spawn(move || contrast::run(a, s));
             }
             Ok(())
         })
@@ -485,6 +581,11 @@ fn main() {
             set_hit_rect,
             next_candidate,
             set_move_mode,
+            apply_preset_cmd,
+            search_lyrics,
+            use_search_result,
+            hotkey_problems,
+            platform,
             tap_sync,
             lock_window
         ])

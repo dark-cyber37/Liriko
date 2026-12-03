@@ -62,6 +62,12 @@ html, body {
 
 .hovered #card { opacity: .05; }
 .music-paused #card { opacity: .5; }
+.fullscreen:not(.move) #card, .fullscreen:not(.move) #tools { display: none; }
+/* very bright background behind the lyrics: soft dark glow under the text */
+.bright-bg #box, .bright-bg .kline.now {
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .34), rgba(0, 0, 0, .18) 70%, transparent);
+  border-radius: 16px;
+}
 .idle:not(.move) #card { opacity: 0; transition: opacity 1.2s ease; }
 #pausemark {
   display: flex; align-items: center; gap: 6px;

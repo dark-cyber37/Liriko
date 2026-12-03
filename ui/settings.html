@@ -44,6 +44,15 @@
       <section class="panel" data-panel="look">
         <h2>Look</h2>
 
+        <div class="row stack">
+          <div class="lbl">Saved looks<small>Switch the whole style at once. Also in the tray menu under Look.</small></div>
+          <div class="presets" id="presets"></div>
+          <form class="save-look" id="save-look">
+            <input id="look-name" maxlength="28" placeholder="Name this look" aria-label="Name for the current look">
+            <button type="submit" class="ghost">Save current look</button>
+          </form>
+        </div>
+
         <div class="row">
           <div class="lbl">Layout<small>Classic shows the current and next line. Karaoke stage scrolls through the song.</small></div>
           <div class="seg" data-key="layout">
@@ -78,7 +87,7 @@
         <div class="row">
           <div class="lbl">Font</div>
           <div class="seg fonts" data-key="font">
-            <button value="bahnschrift" style="font-family: Bahnschrift; font-stretch: 87.5%">Bahnschrift</button>
+            <button value="bahnschrift" style="font-family: Bahnschrift, 'DIN Alternate'; font-stretch: 87.5%">Bahnschrift</button>
             <button value="segoe" style="font-family: 'Segoe UI Variable Display','Segoe UI'">Segoe</button>
             <button value="sitka" style="font-family: 'Sitka Heading', Georgia, serif">Sitka</button>
             <button value="gothic" style="font-family: 'Yu Gothic UI'">Yu Gothic</button>
@@ -131,6 +140,16 @@
       <!-- LYRICS -->
       <section class="panel" data-panel="lyrics" hidden>
         <h2>Lyrics</h2>
+
+        <div class="row stack">
+          <div class="lbl">Find lyrics yourself<small>When the automatic match is wrong or missing. The one you pick is saved for this song.</small></div>
+          <form class="search" id="search">
+            <input id="q-artist" placeholder="Artist" aria-label="Artist">
+            <input id="q-title" placeholder="Song title" aria-label="Song title">
+            <button type="submit" class="primary">Search</button>
+          </form>
+          <div class="results" id="results" aria-live="polite"></div>
+        </div>
         <label class="row">
           <div class="lbl">Romanization<small>Japanese, Korean, Chinese, Russian and more, written in Latin letters.</small></div>
           <input type="checkbox" class="switch" data-key="romanize">
@@ -182,6 +201,14 @@
             <button value="0">Never</button><button value="15">15 s</button><button value="30">30 s</button><button value="60">1 min</button><button value="300">5 min</button>
           </div>
         </div>
+        <label class="row" data-os="windows">
+          <div class="lbl">Hide during fullscreen apps<small>Games and videos in fullscreen on the same screen.</small></div>
+          <input type="checkbox" class="switch" data-key="hideFullscreen">
+        </label>
+        <label class="row" data-os="windows">
+          <div class="lbl">Smart contrast<small>Reads the screen behind the lyrics and strengthens the outline on bright backgrounds. While on, Liriko does not show in screenshots or screen recordings.</small></div>
+          <input type="checkbox" class="switch" data-key="autoContrast">
+        </label>
         <label class="row">
           <div class="lbl">Always on top</div>
           <input type="checkbox" class="switch" data-key="alwaysOnTop">
@@ -209,27 +236,53 @@
           <div class="lbl">Free placement<small>Unlock to drag and resize the overlay, then press Lock on it. It snaps to screen edges and the center.</small></div>
           <button id="unlock" class="ghost">Unlock window</button>
         </div>
+        <div class="row">
+          <div class="lbl">First-run guide</div>
+          <button id="guide-again" class="ghost">Show the guide</button>
+        </div>
       </section>
 
       <!-- SHORTCUTS -->
       <section class="panel" data-panel="keys" hidden>
         <h2>Shortcuts</h2>
-        <p class="note">These work everywhere, even while a game or another app is focused.</p>
+        <p class="note">These work everywhere, even while a game is focused. Click a shortcut and press new keys. Backspace turns it off, Esc cancels.</p>
+        <div class="hk-list" id="hk-list"></div>
+        <div class="hk-problems" id="hk-problems" role="alert" hidden></div>
+        <div class="hk-foot">
+          <button id="hk-reset" class="ghost">Reset to defaults</button>
+        </div>
         <dl class="keys">
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>K</kbd></dt><dd>Switch between classic and karaoke stage</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>A</kbd></dt><dd>Change alignment</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></dt><dd>Show or hide lyrics</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></dt><dd>Mini player</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>U</kbd></dt><dd>Unlock or lock the window</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>N</kbd></dt><dd>Try the next lyrics match</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>Lyrics earlier or later by 0.25 s</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>0</kbd></dt><dd>Reset timing for this song</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></dt><dd>Tap sync: press right as a line starts</dd>
           <dt><kbd>Ctrl</kbd> + mouse over lyrics</dt><dd>Show the lyrics toolbar</dd>
-          <dt><kbd>Ctrl</kbd> + scroll</dt><dd>Change text size (while the toolbar is open)</dd>
+          <dt><kbd>Ctrl</kbd> + scroll</dt><dd>Change text size while the toolbar is open</dd>
         </dl>
       </section>
     </main>
+  </div>
+
+  <div class="guide" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="guide-card">
+      <ol class="guide-steps" aria-hidden="true"><li></li><li></li><li></li></ol>
+      <section data-step="1">
+        <h3 id="guide-title">Put the lyrics where you want them</h3>
+        <p>Unlock the window, drag it anywhere and resize it from the edges. It snaps to the screen edges. Press Lock on it when you're done.</p>
+        <div class="guide-actions"><button class="ghost" data-g="unlock">Unlock window</button><button class="primary" data-g="next">Next</button></div>
+      </section>
+      <section data-step="2" hidden>
+        <h3>Pick a look</h3>
+        <p>Start from a saved look. You can fine-tune everything in Look later; the preview above shows the result.</p>
+        <div class="presets" id="guide-presets"></div>
+        <div class="guide-actions"><button class="ghost" data-g="back">Back</button><button class="primary" data-g="next">Next</button></div>
+      </section>
+      <section data-step="3" hidden>
+        <h3>Three keys worth knowing</h3>
+        <dl class="keys small">
+          <dt><kbd>Ctrl</kbd> over lyrics</dt><dd>Toolbar: timing, size, next lyrics</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></dt><dd>Show or hide lyrics</dd>
+          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></dt><dd>Tap right as a line starts to fix timing</dd>
+        </dl>
+        <div class="guide-actions"><button class="ghost" data-g="back">Back</button><button class="primary" data-g="done">Done</button></div>
+      </section>
+    </div>
   </div>
 
   <script src="lyrics-render.js"></script>

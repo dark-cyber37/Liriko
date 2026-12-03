@@ -1,61 +1,61 @@
 # Liriko
 
-Floating, click-through synced lyrics for whatever Windows is playing (Spotify, Apple Music, browsers, foobar…).
-One small Tauri 2 app in Rust. No Node server, no .NET helper.
+Floating, click-through synced lyrics for the song you're playing, on **Windows** and **macOS**.
 
-## Features
-- Now playing from Windows media controls (SMTC), album art included.
-- Lyrics: disk cache → LRCLib → Musixmatch (fallback, and word timings for karaoke).
-- **Karaoke stage**: scrolling multi-line layout with countdown dots before lines after a long gap.
-- **Word-by-word fill**: words wipe to the accent color using real word timings (Musixmatch richsync / enhanced LRC), otherwise estimated per word.
-- Romanization (ja/ko/zh/ru/…) + English translation, per-language exclusions.
-- Alignment left / center / right and top / middle / bottom. Fonts: Bahnschrift, Segoe, Sitka, Yu Gothic.
-- Click-through overlay that fades when the mouse is over the lyrics.
-- **Mini-window mode**: card with cover, title, current + next line. Own size/position.
-- Accent color taken from the album art.
-- **Per-song timing offset** (saved).
-- Move to monitor / position presets, unlock to drag + resize.
-- Start with Windows, single instance, settings window, global hotkeys.
+- Lyrics float over everything and never block your clicks. They fade when your mouse is over them.
+- Word-by-word karaoke fill, a scrolling karaoke stage, or a small mini player with the album cover.
+- Romanization and English translation, with an option to show **Latin letters first** for scripts you can't read.
+- Fix timing with one key (tap sync), pick other lyrics, or search for them yourself.
 
-## Hotkeys
+## Download
+
+Get the latest version from **[Releases](../../releases/latest)**:
+
+| System | File | First start |
+|---|---|---|
+| Windows 10/11 | `Liriko_x.y.z_x64-setup.exe` | Run the installer. If SmartScreen warns, choose *More info → Run anyway*. |
+| macOS 11+ (Apple Silicon and Intel) | `Liriko_x.y.z_universal.dmg` | Drag Liriko to Applications. The app is not signed yet: right-click it and choose *Open* the first time. |
+
+## What it can follow
+
+- **Windows:** anything that shows in the Windows media controls: Spotify, Apple Music, YouTube Music and other players, and browsers.
+- **macOS:** Spotify and Apple Music. The first time, macOS asks if Liriko may control them. Choose *OK*.
+
+## Use
+
+Liriko lives in the tray (Windows) or the menu bar (macOS). Everything is in that menu and in **Settings**.
+
+- **Ctrl + mouse over the lyrics** opens a small toolbar: timing, text size, next lyrics, layout.
+- **Unlock window** to drag and resize the lyrics. They snap to the screen edges.
+
+### Shortcuts
+
+Change them in Settings → Shortcuts. On macOS, Ctrl is Control and Alt is Option.
+
 | Keys | Action |
 |---|---|
-| Ctrl+Alt+K | Classic / karaoke stage |
-| Ctrl+Alt+A | Change alignment |
-| Ctrl+Alt+L | Show / hide lyrics |
-| Ctrl+Alt+U | Unlock / lock window |
-| Ctrl+Alt+M | Mini-window mode |
+| Ctrl+Alt+L | Show or hide lyrics |
+| Ctrl+Alt+K | Classic or karaoke stage |
+| Ctrl+Alt+M | Mini player |
+| Ctrl+Alt+U | Unlock or lock the window |
 | Ctrl+Alt+N | Next lyrics match |
-| Ctrl+Alt+← / → | Lyrics earlier / later (0.25 s) |
-| Ctrl+Alt+0 | Reset timing |
+| Ctrl+Alt+T | Tap sync: press right as a line starts |
+| Ctrl+Alt+← / → | Lyrics earlier / later by 0.25 s |
+| Ctrl+Alt+0 | Reset timing for this song |
+| Ctrl+Alt+A | Change alignment |
 
-## Code map
-| File | Job |
-|---|---|
-| `src-tauri/src/smtc.rs` | now playing + album art (Windows SMTC) |
-| `lyrics.rs` | cache, LRCLib, LRC/enhanced-LRC/richsync parsing, offsets |
-| `musixmatch.rs` | Musixmatch desktop API (token, macro.subtitles.get, track.richsync.get) |
-| `enrich.rs` | romanization + translation |
-| `hover.rs` | click-through + hide on hover |
-| `tray.rs` | tray menu |
-| `main.rs` | settings logic, commands, hotkeys, single instance, autostart, monitors |
-| `ui/lyrics-render.js, lyrics.css` | shared lyric renderer (overlay + settings preview) |
-| `ui/index.html, app.js, style.css` | overlay |
-| `ui/settings.*` | settings window |
+## Where lyrics and translations come from
 
-## Build / run
-- `install-rust.cmd`: installs MSVC build tools + Rust.
-- Dev: `cd src-tauri` then `cargo run`.
-- Installer: `build-installer.cmd` (installs tauri-cli once, then `cargo tauri build`; output in `src-tauri\target\release\bundle\nsis`).
-- Git: `setup-git.cmd "message"` (commit everything).
+Liriko looks up lyrics on [LRCLib](https://lrclib.net) first, then Musixmatch. Romanization and translation use Google Translate. Song titles are sent to these services; nothing else leaves your computer. Lyrics remain the property of their owners.
 
-## GitHub
-- `setup-github.cmd`: installs Git + GitHub CLI if missing, signs you in, creates the private repo `Liriko` and pushes.
-- Every push to `main` runs **Build check** (Windows, `cargo build`).
-- `release.cmd v0.2.0`: tags the version and pushes it. **Release** workflow builds the installer and publishes a GitHub Release with the `.exe`.
+Settings and the lyrics cache are stored locally:
+- Windows: `%APPDATA%\app.liriko\`
+- macOS: `~/Library/Application Support/app.liriko/`
+
+## Development
+
+Day-to-day work happens on the [`dev`](../../tree/dev) branch, which also has the developer docs. `main` only gets tested changes, and releases are built from it.
 
 ## License
-MIT, see `LICENSE`.
 
-Data: `%APPDATA%\app.liriko\` (`settings.json`, `offsets.json`, `cache\`).
-Note: "Start with Windows" registers the exe that is running when you tick it. Tick it from the installed app, not the dev build.
+MIT, see [LICENSE](LICENSE).

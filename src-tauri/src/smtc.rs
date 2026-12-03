@@ -1,11 +1,11 @@
 //! Reads "now playing" from Windows (System Media Transport Controls).
 //! Same idea as lyrics-smtc-bridge.exe, but in-process.
 
-use crate::state::{ArtPayload, Shared, Track};
+use crate::state::{Shared, Track};
 use crate::util;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use std::time::Duration;
+use tauri::AppHandle;
 use windows::core::Interface;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
@@ -17,7 +17,6 @@ use windows::Storage::Streams::{DataReader, IInputStream};
 const TICKS_PER_SEC: f64 = 10_000_000.0;
 /// 100ns ticks between 1601-01-01 and 1970-01-01.
 const EPOCH_DIFF_TICKS: i64 = 116_444_736_000_000_000;
-const MAX_ART_TRIES: u32 = 8;
 
 fn now_ticks() -> i64 {
     util::now_ms() * 10_000 + EPOCH_DIFF_TICKS
@@ -156,56 +155,19 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
         }
     };
 
-    let mut last_emit = Instant::now() - Duration::from_secs(60);
-    let mut art_tries: u32 = 0;
+    let mut publisher = crate::playback::Publisher::default();
     loop {
         let snapshot = pick_best(&mgr).ok().flatten();
-        let prev = sh.current_track();
-
-        match (snapshot, prev) {
-            (Some((t, session)), prev) => {
-                let changed = prev.as_ref().map_or(true, |p| p.id != t.id);
-                let drift = prev.as_ref().map_or(true, |p| {
-                    let predicted = p.elapsed_sec
-                        + if p.playing { (t.sampled_at_ms - p.sampled_at_ms) as f64 / 1000.0 } else { 0.0 };
-                    p.playing != t.playing || (predicted - t.elapsed_sec).abs() > 1.0
-                });
-                if changed || drift || last_emit.elapsed() > Duration::from_secs(5) {
-                    *sh.track.lock().unwrap() = Some(t.clone());
-                    let _ = app.emit("track", &t);
-                    last_emit = Instant::now();
-                }
-                if changed {
-                    art_tries = 0;
-                    *sh.art.lock().unwrap() = None;
-                    let _ = app.emit("art", ArtPayload { track_id: t.id.clone(), url: String::new() });
-                    let (app2, sh2, t2) = (app.clone(), sh.clone(), t.clone());
-                    tauri::async_runtime::spawn(async move {
-                        crate::lyrics::load(app2, sh2, t2).await;
-                    });
-                }
-                // Album art: players often publish the thumbnail a moment after the title.
-                let have_art = sh.art.lock().unwrap().is_some();
-                if !have_art && art_tries < MAX_ART_TRIES {
-                    art_tries += 1;
-                    if let Ok(Some(url)) = read_art(&session) {
-                        let p = ArtPayload { track_id: t.id.clone(), url };
-                        *sh.art.lock().unwrap() = Some(p.clone());
-                        let _ = app.emit("art", p);
-                    }
+        let session = snapshot.as_ref().map(|(_, s)| s.clone());
+        let track = snapshot.map(|(t, _)| t);
+        let id = track.as_ref().map(|t| t.id.clone());
+        if publisher.update(&app, &sh, track) {
+            if let (Some(s), Some(id)) = (session, id) {
+                if let Ok(Some(url)) = read_art(&s) {
+                    crate::playback::set_art(&app, &sh, &id, url);
                 }
             }
-            (None, Some(mut p)) if p.playing => {
-                p.elapsed_sec += (util::now_ms() - p.sampled_at_ms) as f64 / 1000.0;
-                p.sampled_at_ms = util::now_ms();
-                p.playing = false;
-                *sh.track.lock().unwrap() = Some(p.clone());
-                let _ = app.emit("track", &p);
-            }
-            _ => {}
         }
-
-        let playing = sh.track.lock().unwrap().as_ref().map_or(false, |t| t.playing);
-        std::thread::sleep(Duration::from_millis(if playing { 400 } else { 1500 }));
+        std::thread::sleep(crate::playback::poll_delay(&sh));
     }
 }

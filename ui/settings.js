@@ -44,7 +44,10 @@ function fill(s) {
     row.hidden = String(settings[k]) !== v;
   }
   renderChips();
+  renderPresets();
+  renderHotkeys();
   applyPreviewStyle();
+  if (!guideChecked) { guideChecked = true; if (!settings.onboarded) openGuide(); }
 }
 
 for (const seg of $$(".seg[data-key]")) {
@@ -90,6 +93,181 @@ $("#chip-in").addEventListener("keydown", (e) => {
   e.target.value = "";
   if (code && !(settings.excludedLangs || []).includes(code)) patch({ excludedLangs: [...(settings.excludedLangs || []), code] });
 });
+
+// ---------- saved looks ----------
+const LOOK_KEYS = ["layout", "stageLines", "align", "valign", "font", "fontScale", "outline", "textColor",
+  "karaoke", "artColors", "showNext", "spacious", "backdrop", "latinFirst"];
+
+function presetButtons(box, withDelete) {
+  box.textContent = "";
+  (settings.presets || []).forEach((p, i) => {
+    const wrap = document.createElement("span");
+    wrap.className = "preset";
+    const apply = document.createElement("button");
+    apply.className = "apply";
+    apply.textContent = p.name;
+    apply.addEventListener("click", () => invoke("apply_preset_cmd", { index: i }));
+    wrap.appendChild(apply);
+    if (withDelete) {
+      const del = document.createElement("button");
+      del.className = "del";
+      del.textContent = "×";
+      del.setAttribute("aria-label", `Delete look ${p.name}`);
+      del.addEventListener("click", () => patch({ presets: settings.presets.filter((_, k) => k !== i) }));
+      wrap.appendChild(del);
+    }
+    box.appendChild(wrap);
+  });
+  if (!(settings.presets || []).length) box.textContent = "No saved looks yet.";
+}
+function renderPresets() {
+  presetButtons($("#presets"), true);
+  presetButtons($("#guide-presets"), false);
+}
+$("#save-look").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("#look-name").value.trim() || `Look ${(settings.presets || []).length + 1}`;
+  const look = {};
+  for (const k of LOOK_KEYS) look[k] = settings[k];
+  const others = (settings.presets || []).filter((p) => p.name.toLowerCase() !== name.toLowerCase());
+  patch({ presets: [...others, { name, look }] });
+  $("#look-name").value = "";
+});
+
+// ---------- lyrics search ----------
+const fmtTime = (s) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+$("#search").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const artist = $("#q-artist").value, title = $("#q-title").value;
+  const box = $("#results");
+  if (!title.trim()) { box.innerHTML = '<div class="msg">Type the song title first.</div>'; return; }
+  box.innerHTML = '<div class="msg">Searching LRCLib and Musixmatch…</div>';
+  let hits = [];
+  try { hits = await invoke("search_lyrics", { artist, title }); }
+  catch (err) { box.innerHTML = ""; const m = document.createElement("div"); m.className = "msg"; m.textContent = `Search failed: ${err}`; box.appendChild(m); return; }
+  box.textContent = "";
+  if (!hits.length) { box.innerHTML = '<div class="msg">Nothing found. Try the title only, or the original-language title.</div>'; return; }
+  for (const h of hits) {
+    const row = document.createElement("div");
+    row.className = "hit";
+    const t1 = document.createElement("div"); t1.className = "t"; t1.textContent = h.label;
+    const m = document.createElement("div"); m.className = "m";
+    const k = document.createElement("span"); k.className = `kind ${h.kind}`; k.textContent = h.kind;
+    m.append(k, `${h.provider === "musixmatch" ? "Musixmatch" : "LRCLib"}${h.duration ? `, ${fmtTime(h.duration)}` : ""}`);
+    const p = document.createElement("div"); p.className = "p"; p.textContent = h.preview;
+    const use = document.createElement("button"); use.className = "primary use"; use.textContent = "Use";
+    use.addEventListener("click", async () => {
+      try { await invoke("use_search_result", { index: h.index }); use.textContent = "Using"; use.disabled = true; }
+      catch (err) { use.textContent = "Play the song first"; }
+    });
+    row.append(t1, use, m, p);
+    box.appendChild(row);
+  }
+});
+function prefillSearch() {
+  if (!track) return;
+  if (document.activeElement !== $("#q-artist")) $("#q-artist").value = track.artist || "";
+  if (document.activeElement !== $("#q-title")) $("#q-title").value = track.title || "";
+  $("#results").textContent = "";
+}
+
+// ---------- editable shortcuts ----------
+const HK_LABELS = {
+  toggle: "Show or hide lyrics", stage: "Classic or karaoke stage", align: "Change alignment",
+  mini: "Mini player", unlock: "Unlock or lock the window", next: "Next lyrics match",
+  tap: "Tap sync", earlier: "Lyrics earlier", later: "Lyrics later", reset_offset: "Reset timing",
+};
+const HK_DEFAULTS = {
+  tap: "Ctrl+Alt+T", stage: "Ctrl+Alt+K", align: "Ctrl+Alt+A", toggle: "Ctrl+Alt+L", unlock: "Ctrl+Alt+U",
+  mini: "Ctrl+Alt+M", next: "Ctrl+Alt+N", earlier: "Ctrl+Alt+Left", later: "Ctrl+Alt+Right", reset_offset: "Ctrl+Alt+0",
+};
+const ARROWS = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
+const pretty = (s) => (s ? s.split("+").map((p) => ARROWS[p] || p).join(" + ") : "Off");
+let recording = null;
+
+function renderHotkeys() {
+  const box = $("#hk-list");
+  const map = settings.hotkeys || {};
+  box.textContent = "";
+  for (const action of Object.keys(HK_LABELS)) {
+    const row = document.createElement("div"); row.className = "hk-row";
+    const label = document.createElement("span"); label.textContent = HK_LABELS[action];
+    const key = document.createElement("button"); key.className = "hk-key"; key.dataset.action = action;
+    key.textContent = recording === action ? "Press keys…" : pretty(map[action]);
+    key.classList.toggle("off", !map[action]);
+    key.classList.toggle("rec", recording === action);
+    key.addEventListener("click", () => { recording = action; renderHotkeys(); key.focus(); });
+    row.append(label, key);
+    box.appendChild(row);
+  }
+}
+
+function keyName(code) {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (code.startsWith("Arrow")) return code.slice(5);
+  return code; // F1..F24, Space, Comma, Numpad0, ...
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!recording) return;
+  e.preventDefault(); e.stopPropagation();
+  const action = recording;
+  if (e.key === "Escape") { recording = null; renderHotkeys(); return; }
+  if (e.key === "Backspace" || e.key === "Delete") { recording = null; saveHotkey(action, ""); return; }
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return; // wait for the real key
+  const mods = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (e.metaKey) mods.push("Super");
+  const k = keyName(e.code);
+  if (!mods.length && !/^F\d+$/.test(k)) { showProblems(["Use at least one of Ctrl, Alt, Shift or Win with the key."]); return; }
+  recording = null;
+  saveHotkey(action, [...mods, k].join("+"));
+}, true);
+
+function saveHotkey(action, keys) {
+  const map = { ...(settings.hotkeys || {}) };
+  const clash = keys && Object.entries(map).find(([a, k]) => a !== action && (k || "").toLowerCase() === keys.toLowerCase());
+  if (clash) {
+    showProblems([`${pretty(keys)} is already used for "${HK_LABELS[clash[0]]}".`]);
+    renderHotkeys();
+    return;
+  }
+  map[action] = keys;
+  showProblems([]);
+  patch({ hotkeys: map });
+}
+function showProblems(list) {
+  const el = $("#hk-problems");
+  el.hidden = !list.length;
+  el.textContent = list.join(" ");
+}
+$("#hk-reset").addEventListener("click", () => { showProblems([]); patch({ hotkeys: { ...HK_DEFAULTS } }); });
+
+// ---------- first-run guide ----------
+let guideChecked = false;
+let guideStep = 1;
+function showStep(n) {
+  guideStep = n;
+  for (const s of $$(".guide-card section")) s.hidden = Number(s.dataset.step) !== n;
+  $$(".guide-steps li").forEach((li, i) => li.classList.toggle("on", i < n));
+  $(`.guide-card section[data-step="${n}"] .primary`)?.focus();
+}
+function openGuide() { $("#guide").hidden = false; showStep(1); }
+function closeGuide() { $("#guide").hidden = true; patch({ onboarded: true }); }
+$("#guide").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-g]");
+  if (!b) return;
+  const g = b.dataset.g;
+  if (g === "next") showStep(Math.min(3, guideStep + 1));
+  else if (g === "back") showStep(Math.max(1, guideStep - 1));
+  else if (g === "unlock") invoke("set_move_mode", { on: true });
+  else if (g === "done") closeGuide();
+});
+$("#guide").addEventListener("keydown", (e) => { if (e.key === "Escape") closeGuide(); });
+$("#guide-again").addEventListener("click", openGuide);
 
 // ---------- actions ----------
 for (const b of $$("[data-offset]")) b.addEventListener("click", () => invoke("nudge_offset", { delta: Number(b.dataset.offset) }));
@@ -206,7 +384,8 @@ function tick(now) {
 (async () => {
   await listen("settings", (e) => { fill(e.payload); showArt(); });
   await listen("lyrics", (e) => showLyricsInfo(e.payload));
-  await listen("track", (e) => { const changed = track?.id !== e.payload.id; track = e.payload; if (changed) { showTrack(); showArt(); } });
+  await listen("track", (e) => { const changed = track?.id !== e.payload.id; track = e.payload; if (changed) { showTrack(); showArt(); prefillSearch(); } });
+  await listen("hotkey_problems", (e) => showProblems(e.payload || []));
   await listen("art", (e) => { art = e.payload; showArt(); });
 
   const snap = await invoke("get_snapshot");
@@ -215,6 +394,16 @@ function tick(now) {
   showTrack();
   showArt();
   showLyricsInfo(snap.lyrics);
+  prefillSearch();
+  invoke("hotkey_problems").then(showProblems).catch(() => {});
+
+  // hide options that only exist on Windows
+  const os = await invoke("platform").catch(() => "windows");
+  document.documentElement.dataset.os = os;
+  for (const el of $$("[data-os]")) if (el.dataset.os !== os) el.remove();
+  if (os === "macos") {
+    for (const el of $$(".note")) el.textContent = el.textContent.replace("Win", "Cmd");
+  }
 
   const mons = await invoke("list_monitors");
   const box = $("#monitors");

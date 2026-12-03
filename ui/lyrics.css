@@ -5,16 +5,17 @@
   --accent: #8fd3ff;
   --trans: #ffe2a6;
   --ol: 1;
-  --lyric-font: "Bahnschrift", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+  /* Windows fonts first, then the closest macOS fonts, then CJK fallbacks */
+  --lyric-font: "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", -apple-system, sans-serif;
   --lyric-stretch: 87.5%;
-  --sub-font: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", sans-serif;
+  --sub-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, "SF Pro Text", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif;
   /* drop-shadow (not text-shadow) so the karaoke wipe stays clean */
   --halo: drop-shadow(0 0 calc(1.2px * var(--ol)) rgba(0, 0, 0, calc(.95 * var(--ol))))
           drop-shadow(0 calc(2px * var(--ol)) calc(5px * var(--ol)) rgba(0, 0, 0, calc(.6 * var(--ol))));
 }
-[data-font="segoe"] { --lyric-font: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI", "Malgun Gothic", "Microsoft YaHei UI", sans-serif; --lyric-stretch: 100%; }
-[data-font="sitka"] { --lyric-font: "Sitka Heading", "Sitka Text", Georgia, "Yu Mincho", "Batang", "SimSun", serif; --lyric-stretch: 100%; }
-[data-font="gothic"] { --lyric-font: "Yu Gothic UI", "Meiryo UI", "Malgun Gothic", "Microsoft YaHei UI", sans-serif; --lyric-stretch: 100%; }
+[data-font="segoe"] { --lyric-font: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif; --lyric-stretch: 100%; }
+[data-font="sitka"] { --lyric-font: "Sitka Heading", "Sitka Text", "New York", Georgia, "Yu Mincho", "Hiragino Mincho ProN", "Batang", "SimSun", "Songti SC", serif; --lyric-stretch: 100%; }
+[data-font="gothic"] { --lyric-font: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif; --lyric-stretch: 100%; }
 
 .lyr .text {
   font-family: var(--lyric-font);

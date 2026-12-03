@@ -315,6 +315,7 @@
         } catch (_) { resolve(fallback); }
       };
       img.onerror = () => resolve(fallback);
+      if (/^https?:/.test(url)) img.crossOrigin = "anonymous"; // Spotify cover URLs on macOS
       img.src = url;
     });
   }
