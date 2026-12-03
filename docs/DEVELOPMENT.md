@@ -11,6 +11,20 @@
 
 Flow: work on `dev` → CI is green and you've tried it → merge `dev` into `main` (without the dev-only files: `docs/`, `CONTRIBUTING.md`) → tag `main`.
 
+## Releases
+
+One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) and macOS (universal `.dmg`) for three channels:
+
+| Channel | Trigger | GitHub release | Files |
+|---|---|---|---|
+| dev | every push to `dev` | pre-release `dev-latest`, replaced each time, notes = commits since the last stable tag | `Liriko_dev-<run>_…` |
+| beta | tag `vX.Y.Z-beta.N` (on `dev`) | pre-release | `Liriko_X.Y.Z-beta.N_…` |
+| stable | tag `vX.Y.Z` (must be on `main`) | release marked Latest | `Liriko_X.Y.Z_…` |
+
+The installer version is always the plain `X.Y.Z` (Windows installers need that). For dev builds it comes from `src-tauri/tauri.conf.json` on `dev`, which should be the *next* version. Bump it after each stable release.
+
+Builds get `LIRIKO_CHANNEL` and `LIRIKO_BUILD` at compile time; the settings window shows them (`app_info` command). Your own `cargo run` builds show as "Local build".
+
 ## Requirements
 
 - Rust (stable), via [rustup](https://rustup.rs)

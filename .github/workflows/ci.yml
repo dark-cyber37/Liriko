@@ -1,8 +1,9 @@
 name: Build check
 
+# main and pull requests. (Pushes to dev are built by the Release workflow as dev builds.)
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

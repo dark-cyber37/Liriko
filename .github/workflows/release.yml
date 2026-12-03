@@ -1,17 +1,83 @@
 name: Release
 
-# Push a tag like v0.2.0 on main: builds the Windows installer and the macOS app,
-# then publishes one GitHub Release with both.
+# Three channels:
+#   stable    tag vX.Y.Z on main            -> normal release, marked "Latest"
+#   beta      tag vX.Y.Z-beta.N on dev      -> pre-release
+#   dev       every push to dev             -> rolling pre-release "dev-latest"
 on:
   push:
+    branches: [dev]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+
 jobs:
+  info:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.v.outputs.channel }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      title: ${{ steps.v.outputs.title }}
+      label: ${{ steps.v.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: v
+        shell: bash
+        run: |
+          build="${{ github.run_number }}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            name="${GITHUB_REF_NAME}"
+            v="${name#v}"
+            version="${v%%-*}"                       # installers need plain X.Y.Z
+            if [[ "$v" == *-* ]]; then
+              channel=beta;   title="Liriko $name (beta)"; label="$v"
+            else
+              channel=stable; title="Liriko $name";        label="$v"
+              # stable versions must come from main
+              if ! git branch -r --contains "$GITHUB_SHA" | grep -q 'origin/main$'; then
+                echo "::error::Stable tag $name is not on main. Use a -beta.N tag for dev."; exit 1
+              fi
+            fi
+            tag="$name"
+          else
+            channel=dev
+            version=$(jq -r .version src-tauri/tauri.conf.json)
+            tag=dev-latest
+            title="Liriko dev build #$build (toward $version)"
+            label="dev-$build"
+          fi
+          {
+            echo "channel=$channel"; echo "version=$version"; echo "tag=$tag"
+            echo "title=$title";     echo "label=$label"
+          } >> "$GITHUB_OUTPUT"
+
+          # Notes for dev builds: everything since the last stable release
+          last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || true)
+          {
+            echo "Automatic build of the \`dev\` branch at ${GITHUB_SHA::7}. It may be unstable."
+            echo
+            if [[ -n "$last" ]]; then echo "Changes since $last:"; else echo "Changes:"; fi
+            echo
+            git log --no-merges --format='- %s (%h)' ${last:+$last..}HEAD | head -60
+          } > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
   build:
+    needs: info
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +91,10 @@ jobs:
             args: "--target universal-apple-darwin --bundles app,dmg"
             files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
     runs-on: ${{ matrix.os }}
+    env:
+      # shown in Settings so you know which build is running
+      LIRIKO_CHANNEL: ${{ needs.info.outputs.channel }}
+      LIRIKO_BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,11 +110,10 @@ jobs:
         with:
           node-version: 20
 
-      - name: Use the tag as the app version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Set app version
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart('v')
+          $v = "${{ needs.info.outputs.version }}"
           $conf = "src-tauri/tauri.conf.json"
           (Get-Content $conf -Raw) -replace '"version": "[^"]+"', "`"version`": `"$v`"" | Set-Content $conf -NoNewline
 
@@ -57,17 +126,39 @@ jobs:
           path: ${{ matrix.files }}
 
   publish:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [info, build]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
+      - name: Name files after the channel
+        shell: bash
+        run: |
+          cd dist
+          v="${{ needs.info.outputs.version }}"; label="${{ needs.info.outputs.label }}"
+          for f in Liriko_*; do
+            [[ "$f" == *"_${v}_"* ]] && mv "$f" "${f/_${v}_/_${label}_}"
+          done
+          ls -l
+
+      - name: Replace the previous dev build
+        if: needs.info.outputs.channel == 'dev'
+        run: gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+
       - uses: softprops/action-gh-release@v2
         with:
-          name: Liriko ${{ github.ref_name }}
-          generate_release_notes: true
-          files: dist/*
+          tag_name: ${{ needs.info.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.info.outputs.title }}
+          prerelease: ${{ needs.info.outputs.channel != 'stable' }}
+          make_latest: ${{ needs.info.outputs.channel == 'stable' }}
+          generate_release_notes: ${{ needs.info.outputs.channel != 'dev' }}
+          body_path: ${{ needs.info.outputs.channel == 'dev' && 'dist/notes.md' || '' }}
+          files: |
+            dist/*.exe
+            dist/*.dmg

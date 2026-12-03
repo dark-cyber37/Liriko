@@ -16,6 +16,16 @@ Get the latest version from **[Releases](../../releases/latest)**:
 | Windows 10/11 | `Liriko_x.y.z_x64-setup.exe` | Run the installer. If SmartScreen warns, choose *More info → Run anyway*. |
 | macOS 11+ (Apple Silicon and Intel) | `Liriko_x.y.z_universal.dmg` | Drag Liriko to Applications. The app is not signed yet: right-click it and choose *Open* the first time. |
 
+### Release channels
+
+| Channel | Where | For |
+|---|---|---|
+| **Stable** | [Latest release](../../releases/latest) | everyone |
+| **Beta** | pre-releases named `vX.Y.Z-beta.N` | trying new features early |
+| **Dev build** | the [`dev-latest`](../../releases/tag/dev-latest) pre-release, rebuilt on every change | testing; may break |
+
+Settings shows which channel and build you're running, at the bottom of the sidebar.
+
 ## What it can follow
 
 - **Windows:** anything that shows in the Windows media controls: Spotify, Apple Music, YouTube Music and other players, and browsers.

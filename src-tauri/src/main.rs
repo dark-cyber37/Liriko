@@ -442,6 +442,16 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     lyrics::tap_sync(&app, sh.inner());
 }
 
+/// Version and release channel ("stable", "beta", "dev", or "local" for your own builds).
+#[tauri::command]
+fn app_info(app: AppHandle) -> serde_json::Value {
+    serde_json::json!({
+        "version": app.package_info().version.to_string(),
+        "channel": option_env!("LIRIKO_CHANNEL").unwrap_or("local"),
+        "build": option_env!("LIRIKO_BUILD").unwrap_or(""),
+    })
+}
+
 /// "windows" | "macos" | "linux": the UI hides options that don't apply.
 #[tauri::command]
 fn platform() -> &'static str {
@@ -586,6 +596,7 @@ fn main() {
             use_search_result,
             hotkey_problems,
             platform,
+            app_info,
             tap_sync,
             lock_window
         ])
