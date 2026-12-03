@@ -57,5 +57,5 @@ One small Tauri 2 app in Rust. No Node server, no .NET helper.
 ## License
 MIT, see `LICENSE`.
 
-Data: `%APPDATA%\dev.fakhrul.liriko\` (`settings.json`, `offsets.json`, `cache\`).
+Data: `%APPDATA%\app.liriko\` (`settings.json`, `offsets.json`, `cache\`).
 Note: "Start with Windows" registers the exe that is running when you tick it. Tick it from the installed app, not the dev build.
