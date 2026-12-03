@@ -19,7 +19,11 @@ jobs:
         os: [windows-latest]  # add macos-latest to check the macOS build again
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24  # LTS
 
       - uses: dtolnay/rust-toolchain@stable
 

@@ -29,7 +29,7 @@ jobs:
       title: ${{ steps.v.outputs.title }}
       label: ${{ steps.v.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -79,7 +79,7 @@ jobs:
       LIRIKO_CHANNEL: ${{ needs.info.outputs.channel }}
       LIRIKO_BUILD: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -89,9 +89,9 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24  # LTS
 
       - name: Set app version
         shell: pwsh
@@ -103,7 +103,7 @@ jobs:
       - name: Build
         run: npx --yes @tauri-apps/cli@^2 build ${{ matrix.args }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: liriko-${{ matrix.os }}
           path: ${{ matrix.files }}
@@ -116,11 +116,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -149,7 +149,7 @@ jobs:
         if: needs.info.outputs.channel == 'dev'
         run: gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.info.outputs.tag }}
           target_commitish: ${{ github.sha }}
