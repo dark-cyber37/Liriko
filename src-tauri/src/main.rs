@@ -269,14 +269,48 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
         let _ = w.set_focus();
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+    let mut builder = tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
         .title("Liriko Settings")
-        .inner_size(880.0, 700.0)
-        .min_inner_size(560.0, 520.0)
+        .inner_size(1080.0, 740.0)
+        .min_inner_size(720.0, 560.0)
         .resizable(true)
-        .center()
-        .build()?;
+        .theme(None) // title bar follows the Windows light/dark setting
+        .center();
+    if is_windows_11() {
+        // Mica: the translucent Windows 11 material behind the whole window
+        builder = builder
+            .transparent(true)
+            .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Mica).build());
+    }
+    builder.build()?;
     Ok(())
+}
+
+/// Windows 11 = build 22000 or newer (Mica needs it). Read once from `ver`.
+fn is_windows_11() -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::sync::OnceLock;
+        static WIN11: OnceLock<bool> = OnceLock::new();
+        *WIN11.get_or_init(|| {
+            let out = std::process::Command::new("cmd")
+                .args(["/c", "ver"])
+                .creation_flags(0x0800_0000)
+                .output();
+            let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+            // "Microsoft Windows [Version 10.0.22631.4460]"
+            text.split(|c: char| !c.is_ascii_digit() && c != '.')
+                .find(|s| s.starts_with("10.0."))
+                .and_then(|v| v.split('.').nth(2))
+                .and_then(|b| b.parse::<u32>().ok())
+                .map_or(false, |b| b >= 22000)
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 pub fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
@@ -443,6 +477,18 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     lyrics::tap_sync(&app, sh.inner());
 }
 
+/// Factory defaults, so the settings window can offer "reset" per setting.
+#[tauri::command]
+fn settings_defaults() -> serde_json::Value {
+    serde_json::to_value(Settings::default()).unwrap_or_default()
+}
+
+/// Window chrome info for the settings page (Mica on Windows 11).
+#[tauri::command]
+fn window_info() -> serde_json::Value {
+    serde_json::json!({ "mica": is_windows_11() })
+}
+
 /// Version and release channel ("stable", "beta", "dev", or "local" for your own builds).
 #[tauri::command]
 fn app_info(app: AppHandle) -> serde_json::Value {
@@ -598,6 +644,8 @@ fn main() {
             hotkey_problems,
             platform,
             app_info,
+            settings_defaults,
+            window_info,
             tap_sync,
             lock_window
         ])

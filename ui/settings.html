@@ -8,256 +8,318 @@
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <!-- Live preview: same renderer and CSS as the real overlay -->
-  <section class="preview" aria-label="Preview of the lyrics overlay">
-    <div class="desk" id="desk">
-      <div class="win" id="pv-win" data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
-        <div class="pv-classic lyr" id="pv-box">
-          <div class="line cur" id="pv-cur"><div class="text"></div><div class="roman"></div><div class="trans"></div></div>
-          <div class="line next" id="pv-next"><div class="text"></div></div>
-          <div class="gap" id="pv-gap" hidden><i></i></div>
-        </div>
-        <div class="pv-stage lyr" id="pv-stage"><div id="pv-col"></div></div>
-      </div>
-      <div class="pv-tag" id="pv-tag">Sample lyrics</div>
-      <div class="taskbar" aria-hidden="true"><i></i><i></i><i class="on"></i><i></i><i></i></div>
-    </div>
-    <div class="nowbar">
-      <img id="now-art" alt="">
-      <div class="now-text">
-        <strong id="now-title">Nothing playing</strong>
-        <span id="now-sub">Play a song anywhere on your PC</span>
-      </div>
-    </div>
-  </section>
+  <!-- line icons (same on Windows and macOS) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6 17 17"/></symbol>
+    <symbol id="i-look" viewBox="0 0 20 20"><path d="M10 2.5a7.5 7.5 0 1 0 0 15c1.1 0 1.6-.7 1.6-1.5 0-1.3-1.2-1.6-1.2-2.8 0-.9.7-1.6 1.6-1.6h1.6a3.9 3.9 0 0 0 3.9-3.9C17.5 4.9 14.2 2.5 10 2.5Z"/><circle cx="6.3" cy="9" r=".9"/><circle cx="9" cy="6" r=".9"/><circle cx="12.6" cy="6.6" r=".9"/></symbol>
+    <symbol id="i-lyrics" viewBox="0 0 20 20"><path d="M3 5h9M3 9h14M3 13h8"/><path d="M15 12v4.2a1.6 1.6 0 1 1-1.2-1.6"/></symbol>
+    <symbol id="i-window" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M2.5 7h15M6 12.5h8"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="10" rx="2"/><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M6 12h8"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5V7h3.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 20 20"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z"/><circle cx="10" cy="10" r="2.5"/></symbol>
+    <symbol id="i-stage" viewBox="0 0 20 20"><path d="M6 4h8M3 8.5h14M5 13h10M7 17h6"/></symbol>
+    <symbol id="i-mini" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2.5"/><rect x="4.5" y="7" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-latin" viewBox="0 0 20 20"><path d="M3 15 6.5 5 10 15M4.3 11.5h4.4"/><path d="M12.5 9.2c.5-.8 1.3-1.2 2.3-1.2 1.4 0 2.2.8 2.2 2.2V15m0-3.2c-.6-.5-1.4-.7-2.2-.7-1.4 0-2.4.8-2.4 2s.9 2 2.1 2c1.1 0 2-.5 2.5-1.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-x" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></symbol>
+  </svg>
 
-  <div class="body">
-    <nav class="tabs" role="tablist" aria-label="Settings sections">
-      <button role="tab" aria-selected="true" data-tab="look">Look</button>
-      <button role="tab" data-tab="lyrics">Lyrics</button>
-      <button role="tab" data-tab="window">Window</button>
-      <button role="tab" data-tab="keys">Shortcuts</button>
+  <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+
+  <div class="shell">
+    <!-- navigation -->
+    <nav class="nav" aria-label="Settings sections">
+      <div class="brand"><img src="icon.png" alt=""><span>Liriko</span></div>
+      <label class="search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="find" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off">
+      </label>
+      <div class="navlist" role="tablist">
+        <button role="tab" data-tab="look" aria-selected="true"><svg class="ic"><use href="#i-look"/></svg>Look</button>
+        <button role="tab" data-tab="lyrics"><svg class="ic"><use href="#i-lyrics"/></svg>Lyrics</button>
+        <button role="tab" data-tab="window"><svg class="ic"><use href="#i-window"/></svg>Window</button>
+        <button role="tab" data-tab="keys"><svg class="ic"><use href="#i-keys"/></svg>Shortcuts</button>
+      </div>
       <div class="about" id="about"></div>
     </nav>
 
-    <main>
+    <!-- settings -->
+    <main id="main">
+      <div class="quick" role="group" aria-label="Quick toggles">
+        <button class="qt" data-quick="show"><svg class="ic"><use href="#i-eye"/></svg><span>Lyrics shown</span></button>
+        <button class="qt" data-quick="stage"><svg class="ic"><use href="#i-stage"/></svg><span>Karaoke stage</span></button>
+        <button class="qt" data-quick="mini"><svg class="ic"><use href="#i-mini"/></svg><span>Mini player</span></button>
+        <button class="qt" data-quick="latin"><svg class="ic"><use href="#i-latin"/></svg><span>Latin first</span></button>
+      </div>
+
+      <p class="noresults" id="noresults" hidden>No setting matches that. Try “size”, “translate” or “start”.</p>
+
       <!-- LOOK -->
-      <section class="panel" data-panel="look">
-        <h2>Look</h2>
+      <section class="page" data-panel="look">
+        <h1>Look</h1>
 
-        <div class="row stack">
-          <div class="lbl">Saved looks<small>Switch the whole style at once. Also in the tray menu under Look.</small></div>
-          <div class="presets" id="presets"></div>
-          <form class="save-look" id="save-look">
-            <input id="look-name" maxlength="28" placeholder="Name this look" aria-label="Name for the current look">
-            <button type="submit" class="ghost">Save current look</button>
-          </form>
-        </div>
-
-        <div class="row">
-          <div class="lbl">Layout<small>Classic shows the current and next line. Karaoke stage scrolls through the song.</small></div>
-          <div class="seg" data-key="layout">
-            <button value="classic">Classic</button>
-            <button value="stage">Karaoke stage</button>
+        <h2>Saved looks</h2>
+        <div class="card">
+          <div class="row stack">
+            <div class="lbl">Switch the whole style at once<small>Also in the tray menu under Look.</small></div>
+            <div class="presets" id="presets"></div>
+            <form class="save-look" id="save-look" hidden>
+              <input id="look-name" maxlength="28" placeholder="Name this look" aria-label="Name for the current look">
+              <button type="submit" class="btn accent">Save</button>
+              <button type="button" class="btn" id="save-cancel">Cancel</button>
+            </form>
           </div>
         </div>
 
-        <div class="row" data-show-if="layout=stage">
-          <div class="lbl">Lines on stage</div>
-          <div class="seg" data-key="stageLines" data-type="number">
-            <button value="3">3</button><button value="5">5</button><button value="7">7</button>
+        <h2>Layout</h2>
+        <div class="card">
+          <div class="row" data-key-row="layout">
+            <div class="lbl">Layout<small>Classic shows the current and next line. Karaoke stage scrolls through the song.</small></div>
+            <div class="seg" data-key="layout"><button value="classic">Classic</button><button value="stage">Karaoke stage</button></div>
+          </div>
+          <div class="row" data-key-row="stageLines" data-show-if="layout=stage">
+            <div class="lbl">Lines on stage</div>
+            <div class="seg" data-key="stageLines" data-type="number"><button value="3">3</button><button value="5">5</button><button value="7">7</button></div>
+          </div>
+          <div class="row" data-key-row="align">
+            <div class="lbl">Alignment</div>
+            <div class="seg icons" data-key="align">
+              <button value="left" aria-label="Left"><svg viewBox="0 0 20 14"><path d="M1 2h18M1 7h11M1 12h15"/></svg></button>
+              <button value="center" aria-label="Center"><svg viewBox="0 0 20 14"><path d="M1 2h18M4.5 7h11M2.5 12h15"/></svg></button>
+              <button value="right" aria-label="Right"><svg viewBox="0 0 20 14"><path d="M1 2h18M8 7h11M4 12h15"/></svg></button>
+            </div>
+          </div>
+          <div class="row" data-key-row="valign">
+            <div class="lbl">Vertical position</div>
+            <div class="seg" data-key="valign"><button value="top">Top</button><button value="middle">Middle</button><button value="bottom">Bottom</button></div>
           </div>
         </div>
 
-        <div class="row">
-          <div class="lbl">Alignment</div>
-          <div class="seg icons" data-key="align">
-            <button value="left" aria-label="Left"><svg viewBox="0 0 20 14"><path d="M1 2h18M1 7h11M1 12h15"/></svg></button>
-            <button value="center" aria-label="Center"><svg viewBox="0 0 20 14"><path d="M1 2h18M4.5 7h11M2.5 12h15"/></svg></button>
-            <button value="right" aria-label="Right"><svg viewBox="0 0 20 14"><path d="M1 2h18M8 7h11M4 12h15"/></svg></button>
+        <h2>Text</h2>
+        <div class="card">
+          <div class="row" data-key-row="font">
+            <div class="lbl">Font</div>
+            <div class="seg fonts" data-key="font">
+              <button value="bahnschrift" style="font-family: Bahnschrift, 'DIN Alternate'; font-stretch: 87.5%">Bahnschrift</button>
+              <button value="segoe" style="font-family: 'Segoe UI Variable Display','Segoe UI', -apple-system">Segoe</button>
+              <button value="sitka" style="font-family: 'Sitka Heading', 'New York', Georgia, serif">Sitka</button>
+              <button value="gothic" style="font-family: 'Yu Gothic UI', 'Hiragino Sans'">Yu Gothic</button>
+            </div>
           </div>
+          <label class="row" data-key-row="fontScale">
+            <div class="lbl">Text size</div>
+            <div class="slider"><input type="range" data-key="fontScale" min="0.6" max="2.5" step="0.05"><output data-for="fontScale" data-fmt="pct"></output></div>
+          </label>
+          <label class="row" data-key-row="outline">
+            <div class="lbl">Outline<small>Stronger outline reads better over bright wallpapers.</small></div>
+            <div class="slider"><input type="range" data-key="outline" min="0" max="2" step="0.1"><output data-for="outline" data-fmt="x"></output></div>
+          </label>
+          <div class="row" data-key-row="textColor">
+            <div class="lbl">Text color</div>
+            <div class="swatches" data-key="textColor">
+              <button value="#ffffff" style="--c:#ffffff" aria-label="White"></button>
+              <button value="#fff1d0" style="--c:#fff1d0" aria-label="Warm white"></button>
+              <button value="#d8ecff" style="--c:#d8ecff" aria-label="Cool white"></button>
+              <button value="#ffd9ea" style="--c:#ffd9ea" aria-label="Pink"></button>
+              <input type="color" data-key="textColor" aria-label="Custom color">
+            </div>
+          </div>
+          <label class="row" data-key-row="spacious">
+            <div class="lbl">Readable spacing<small>More room between letters, words and lines.</small></div>
+            <input type="checkbox" class="switch" data-key="spacious">
+          </label>
         </div>
 
-        <div class="row">
-          <div class="lbl">Vertical position</div>
-          <div class="seg" data-key="valign">
-            <button value="top">Top</button><button value="middle">Middle</button><button value="bottom">Bottom</button>
-          </div>
+        <h2>Effects</h2>
+        <div class="card">
+          <label class="row" data-key-row="karaoke">
+            <div class="lbl">Word-by-word fill<small>Words fill with the accent color as they are sung.</small></div>
+            <input type="checkbox" class="switch" data-key="karaoke">
+          </label>
+          <label class="row" data-key-row="artColors">
+            <div class="lbl">Accent from album art</div>
+            <input type="checkbox" class="switch" data-key="artColors">
+          </label>
+          <label class="row" data-key-row="showNext" data-show-if="layout=classic">
+            <div class="lbl">Show next line</div>
+            <input type="checkbox" class="switch" data-key="showNext">
+          </label>
+          <label class="row" data-key-row="backdrop">
+            <div class="lbl">Solid background<small>A dark box behind the lyrics, for busy wallpapers.</small></div>
+            <input type="checkbox" class="switch" data-key="backdrop">
+          </label>
         </div>
-
-        <div class="row">
-          <div class="lbl">Font</div>
-          <div class="seg fonts" data-key="font">
-            <button value="bahnschrift" style="font-family: Bahnschrift, 'DIN Alternate'; font-stretch: 87.5%">Bahnschrift</button>
-            <button value="segoe" style="font-family: 'Segoe UI Variable Display','Segoe UI'">Segoe</button>
-            <button value="sitka" style="font-family: 'Sitka Heading', Georgia, serif">Sitka</button>
-            <button value="gothic" style="font-family: 'Yu Gothic UI'">Yu Gothic</button>
-          </div>
-        </div>
-
-        <label class="row">
-          <div class="lbl">Text size</div>
-          <div class="slider"><input type="range" data-key="fontScale" min="0.6" max="2.5" step="0.05"><output data-for="fontScale" data-fmt="pct"></output></div>
-        </label>
-
-        <label class="row">
-          <div class="lbl">Outline<small>Stronger outline reads better over bright wallpapers.</small></div>
-          <div class="slider"><input type="range" data-key="outline" min="0" max="2" step="0.1"><output data-for="outline" data-fmt="x"></output></div>
-        </label>
-
-        <div class="row">
-          <div class="lbl">Text color</div>
-          <div class="swatches seg" data-key="textColor">
-            <button value="#ffffff" style="--c:#ffffff" aria-label="White"></button>
-            <button value="#fff1d0" style="--c:#fff1d0" aria-label="Warm white"></button>
-            <button value="#d8ecff" style="--c:#d8ecff" aria-label="Cool white"></button>
-            <button value="#ffd9ea" style="--c:#ffd9ea" aria-label="Pink"></button>
-            <input type="color" data-key="textColor" aria-label="Custom color">
-          </div>
-        </div>
-
-        <label class="row">
-          <div class="lbl">Word-by-word fill<small>Words fill with the accent color as they are sung.</small></div>
-          <input type="checkbox" class="switch" data-key="karaoke">
-        </label>
-        <label class="row">
-          <div class="lbl">Readable spacing<small>More room between letters, words and lines.</small></div>
-          <input type="checkbox" class="switch" data-key="spacious">
-        </label>
-        <label class="row">
-          <div class="lbl">Solid background<small>A dark box behind the lyrics, for busy wallpapers.</small></div>
-          <input type="checkbox" class="switch" data-key="backdrop">
-        </label>
-        <label class="row">
-          <div class="lbl">Accent from album art</div>
-          <input type="checkbox" class="switch" data-key="artColors">
-        </label>
-        <label class="row" data-show-if="layout=classic">
-          <div class="lbl">Show next line</div>
-          <input type="checkbox" class="switch" data-key="showNext">
-        </label>
       </section>
 
       <!-- LYRICS -->
-      <section class="panel" data-panel="lyrics" hidden>
-        <h2>Lyrics</h2>
+      <section class="page" data-panel="lyrics" hidden>
+        <h1>Lyrics</h1>
 
-        <div class="row stack">
-          <div class="lbl">Find lyrics yourself<small>When the automatic match is wrong or missing. The one you pick is saved for this song.</small></div>
-          <form class="search" id="search">
-            <input id="q-artist" placeholder="Artist" aria-label="Artist">
-            <input id="q-title" placeholder="Song title" aria-label="Song title">
-            <button type="submit" class="primary">Search</button>
-          </form>
-          <div class="results" id="results" aria-live="polite"></div>
-        </div>
-        <label class="row">
-          <div class="lbl">Romanization<small>Japanese, Korean, Chinese, Russian and more, written in Latin letters.</small></div>
-          <input type="checkbox" class="switch" data-key="romanize">
-        </label>
-        <label class="row">
-          <div class="lbl">Latin letters first<small>Show the romanized line big and the original script small underneath. Turn Romanization off to hide the original.</small></div>
-          <input type="checkbox" class="switch" data-key="latinFirst">
-        </label>
-        <label class="row">
-          <div class="lbl">English translation</div>
-          <input type="checkbox" class="switch" data-key="translate">
-        </label>
-        <div class="row stack">
-          <div class="lbl">Don't translate<small>Language codes, for example en, id, ms.</small></div>
-          <div class="chips" id="chips">
-            <input id="chip-in" placeholder="Add code" maxlength="8" aria-label="Add language code">
+        <h2>Find lyrics</h2>
+        <div class="card">
+          <div class="row stack">
+            <div class="lbl">Search yourself<small>When the automatic match is wrong or missing. The one you pick is saved for this song.</small></div>
+            <form class="searchform" id="search">
+              <input id="q-artist" placeholder="Artist" aria-label="Artist">
+              <input id="q-title" placeholder="Song title" aria-label="Song title">
+              <button type="submit" class="btn accent">Search</button>
+            </form>
+            <div class="results" id="results" aria-live="polite"></div>
+          </div>
+          <div class="row">
+            <div class="lbl">Current source<small id="source">Nothing loaded yet</small></div>
+            <button id="next" class="btn">Try next match</button>
           </div>
         </div>
-        <div class="row">
-          <div class="lbl">Timing for this song<small>Saved per song. Or press Tap sync right as a line starts.</small></div>
-          <div class="nudge">
-            <button data-offset="-0.25" aria-label="Lyrics earlier">−</button>
-            <output id="offset">0.00 s</output>
-            <button data-offset="0.25" aria-label="Lyrics later">+</button>
-            <button data-offset="0" class="ghost">Reset</button>
-            <button id="tap" class="ghost">Tap sync</button>
+
+        <h2>Language</h2>
+        <div class="card">
+          <label class="row" data-key-row="romanize">
+            <div class="lbl">Romanization<small>Japanese, Korean, Chinese, Russian and more, in Latin letters.</small></div>
+            <input type="checkbox" class="switch" data-key="romanize">
+          </label>
+          <label class="row" data-key-row="latinFirst">
+            <div class="lbl">Latin letters first<small>The romanized line big, the original small underneath. Turn Romanization off to hide the original.</small></div>
+            <input type="checkbox" class="switch" data-key="latinFirst">
+          </label>
+          <label class="row" data-key-row="translate">
+            <div class="lbl">English translation</div>
+            <input type="checkbox" class="switch" data-key="translate">
+          </label>
+          <div class="row stack" data-key-row="excludedLangs">
+            <div class="lbl">Don't translate<small>Language codes, for example en, id, ms.</small></div>
+            <div class="chips" id="chips"><input id="chip-in" placeholder="Add code" maxlength="8" aria-label="Add language code"></div>
           </div>
         </div>
-        <div class="row">
-          <div class="lbl">Lyrics source<small id="source">Nothing loaded yet</small></div>
-          <button id="next" class="ghost">Try next match</button>
+
+        <h2>Timing</h2>
+        <div class="card">
+          <div class="row">
+            <div class="lbl">This song<small>Saved per song. Or press Tap sync right as a line starts.</small></div>
+            <div class="nudge">
+              <button class="btn sq" data-offset="-0.25" aria-label="Lyrics earlier">−</button>
+              <output id="offset">0.00 s</output>
+              <button class="btn sq" data-offset="0.25" aria-label="Lyrics later">+</button>
+              <button class="btn" data-offset="0">Reset</button>
+              <button class="btn accent" id="tap">Tap sync</button>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- WINDOW -->
-      <section class="panel" data-panel="window" hidden>
-        <h2>Window</h2>
-        <label class="row">
-          <div class="lbl">Mini player<small>A small card with the cover, title and lyrics.</small></div>
-          <input type="checkbox" class="switch" data-key="miniMode">
-        </label>
-        <label class="row">
-          <div class="lbl">Fade when the mouse is over the lyrics</div>
-          <input type="checkbox" class="switch" data-key="hoverHide">
-        </label>
-        <div class="row">
-          <div class="lbl">Hide when no music plays for<small>Comes back as soon as a song starts.</small></div>
-          <div class="seg" data-key="idleHideSecs" data-type="number">
-            <button value="0">Never</button><button value="15">15 s</button><button value="30">30 s</button><button value="60">1 min</button><button value="300">5 min</button>
+      <section class="page" data-panel="window" hidden>
+        <h1>Window</h1>
+
+        <h2>Display</h2>
+        <div class="card">
+          <label class="row" data-key-row="miniMode">
+            <div class="lbl">Mini player<small>A small card with the cover, title and lyrics.</small></div>
+            <input type="checkbox" class="switch" data-key="miniMode">
+          </label>
+          <label class="row" data-key-row="alwaysOnTop">
+            <div class="lbl">Always on top</div>
+            <input type="checkbox" class="switch" data-key="alwaysOnTop">
+          </label>
+        </div>
+
+        <h2>When to step aside</h2>
+        <div class="card">
+          <label class="row" data-key-row="hoverHide">
+            <div class="lbl">Fade when the mouse is over the lyrics</div>
+            <input type="checkbox" class="switch" data-key="hoverHide">
+          </label>
+          <div class="row" data-key-row="idleHideSecs">
+            <div class="lbl">Hide when no music plays for<small>Comes back as soon as a song starts.</small></div>
+            <div class="seg" data-key="idleHideSecs" data-type="number">
+              <button value="0">Never</button><button value="15">15 s</button><button value="30">30 s</button><button value="60">1 min</button><button value="300">5 min</button>
+            </div>
+          </div>
+          <label class="row" data-key-row="hideFullscreen" data-os="windows">
+            <div class="lbl">Hide during fullscreen apps<small>Games and videos in fullscreen on the same screen.</small></div>
+            <input type="checkbox" class="switch" data-key="hideFullscreen">
+          </label>
+          <label class="row" data-key-row="autoContrast" data-os="windows">
+            <div class="lbl">Smart contrast<small>Strengthens the outline on bright backgrounds. While on, Liriko doesn't show in screenshots or recordings.</small></div>
+            <input type="checkbox" class="switch" data-key="autoContrast">
+          </label>
+        </div>
+
+        <h2>Position</h2>
+        <div class="card">
+          <div class="row stack">
+            <div class="lbl">Move to<small>On the screen it's on now.</small></div>
+            <div class="places">
+              <button data-preset="top-left" aria-label="Top left"><i></i></button>
+              <button data-preset="top-center" aria-label="Top"><i></i></button>
+              <button data-preset="top-right" aria-label="Top right"><i></i></button>
+              <button data-preset="bottom-left" aria-label="Bottom left"><i></i></button>
+              <button data-preset="bottom-center" aria-label="Bottom"><i></i></button>
+              <button data-preset="bottom-right" aria-label="Bottom right"><i></i></button>
+            </div>
+          </div>
+          <div class="row stack">
+            <div class="lbl">Screen</div>
+            <div class="monitors" id="monitors"></div>
+          </div>
+          <div class="row">
+            <div class="lbl">Free placement<small>Drag and resize the lyrics; they snap to edges. Press Lock on them when done.</small></div>
+            <button id="unlock" class="btn">Unlock window</button>
           </div>
         </div>
-        <label class="row" data-os="windows">
-          <div class="lbl">Hide during fullscreen apps<small>Games and videos in fullscreen on the same screen.</small></div>
-          <input type="checkbox" class="switch" data-key="hideFullscreen">
-        </label>
-        <label class="row" data-os="windows">
-          <div class="lbl">Smart contrast<small>Reads the screen behind the lyrics and strengthens the outline on bright backgrounds. While on, Liriko does not show in screenshots or screen recordings.</small></div>
-          <input type="checkbox" class="switch" data-key="autoContrast">
-        </label>
-        <label class="row">
-          <div class="lbl">Always on top</div>
-          <input type="checkbox" class="switch" data-key="alwaysOnTop">
-        </label>
-        <label class="row">
-          <div class="lbl">Start with Windows</div>
-          <input type="checkbox" class="switch" data-key="autostart">
-        </label>
-        <div class="row stack">
-          <div class="lbl">Move to<small>Places the window on the screen it is on now.</small></div>
-          <div class="places">
-            <button data-preset="top-left" aria-label="Top left"><i></i></button>
-            <button data-preset="top-center" aria-label="Top"><i></i></button>
-            <button data-preset="top-right" aria-label="Top right"><i></i></button>
-            <button data-preset="bottom-left" aria-label="Bottom left"><i></i></button>
-            <button data-preset="bottom-center" aria-label="Bottom"><i></i></button>
-            <button data-preset="bottom-right" aria-label="Bottom right"><i></i></button>
+
+        <h2>Startup</h2>
+        <div class="card">
+          <label class="row" data-key-row="autostart">
+            <div class="lbl">Start with Windows</div>
+            <input type="checkbox" class="switch" data-key="autostart">
+          </label>
+          <div class="row">
+            <div class="lbl">First-run guide</div>
+            <button id="guide-again" class="btn">Show the guide</button>
           </div>
-        </div>
-        <div class="row stack">
-          <div class="lbl">Screen</div>
-          <div class="monitors" id="monitors"></div>
-        </div>
-        <div class="row">
-          <div class="lbl">Free placement<small>Unlock to drag and resize the overlay, then press Lock on it. It snaps to screen edges and the center.</small></div>
-          <button id="unlock" class="ghost">Unlock window</button>
-        </div>
-        <div class="row">
-          <div class="lbl">First-run guide</div>
-          <button id="guide-again" class="ghost">Show the guide</button>
         </div>
       </section>
 
       <!-- SHORTCUTS -->
-      <section class="panel" data-panel="keys" hidden>
-        <h2>Shortcuts</h2>
-        <p class="note">These work everywhere, even while a game is focused. Click a shortcut and press new keys. Backspace turns it off, Esc cancels.</p>
-        <div class="hk-list" id="hk-list"></div>
+      <section class="page" data-panel="keys" hidden>
+        <h1>Shortcuts</h1>
+        <p class="note">Work everywhere, even in games. Click one and press new keys. Backspace turns it off, Esc cancels.</p>
+        <div class="card" id="hk-list"></div>
         <div class="hk-problems" id="hk-problems" role="alert" hidden></div>
-        <div class="hk-foot">
-          <button id="hk-reset" class="ghost">Reset to defaults</button>
+        <div class="foot"><button id="hk-reset" class="btn">Reset all shortcuts</button></div>
+        <h2>Mouse</h2>
+        <div class="card">
+          <div class="row"><div class="lbl">Show the lyrics toolbar</div><span class="keys"><kbd>Ctrl</kbd> + mouse over lyrics</span></div>
+          <div class="row"><div class="lbl">Change text size</div><span class="keys"><kbd>Ctrl</kbd> + scroll, toolbar open</span></div>
         </div>
-        <dl class="keys">
-          <dt><kbd>Ctrl</kbd> + mouse over lyrics</dt><dd>Show the lyrics toolbar</dd>
-          <dt><kbd>Ctrl</kbd> + scroll</dt><dd>Change text size while the toolbar is open</dd>
-        </dl>
       </section>
     </main>
+
+    <!-- live preview -->
+    <aside class="side" aria-label="Preview">
+      <div class="preview">
+        <div class="desk" id="desk">
+          <div class="win" id="pv-win" data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
+            <div class="pv-classic lyr" id="pv-box">
+              <div class="line cur" id="pv-cur"><div class="text"></div><div class="roman"></div><div class="trans"></div></div>
+              <div class="line next" id="pv-next"><div class="text"></div></div>
+              <div class="gap" id="pv-gap" hidden><i></i></div>
+            </div>
+            <div class="pv-stage lyr" id="pv-stage"><div id="pv-col"></div></div>
+          </div>
+          <span class="pv-tag" id="pv-tag">Sample lyrics</span>
+        </div>
+      </div>
+      <div class="nowcard">
+        <img id="now-art" alt="">
+        <div class="now-text">
+          <strong id="now-title">Nothing playing</strong>
+          <span id="now-sub">Play a song anywhere on your PC</span>
+          <span class="badge" id="now-src" hidden></span>
+        </div>
+      </div>
+    </aside>
   </div>
 
   <div class="guide" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-title">
@@ -266,22 +328,22 @@
       <section data-step="1">
         <h3 id="guide-title">Put the lyrics where you want them</h3>
         <p>Unlock the window, drag it anywhere and resize it from the edges. It snaps to the screen edges. Press Lock on it when you're done.</p>
-        <div class="guide-actions"><button class="ghost" data-g="unlock">Unlock window</button><button class="primary" data-g="next">Next</button></div>
+        <div class="guide-actions"><button class="btn" data-g="unlock">Unlock window</button><button class="btn accent" data-g="next">Next</button></div>
       </section>
       <section data-step="2" hidden>
         <h3>Pick a look</h3>
-        <p>Start from a saved look. You can fine-tune everything in Look later; the preview above shows the result.</p>
+        <p>Start from a saved look. Fine-tune it later in Look; the preview shows the result.</p>
         <div class="presets" id="guide-presets"></div>
-        <div class="guide-actions"><button class="ghost" data-g="back">Back</button><button class="primary" data-g="next">Next</button></div>
+        <div class="guide-actions"><button class="btn" data-g="back">Back</button><button class="btn accent" data-g="next">Next</button></div>
       </section>
       <section data-step="3" hidden>
         <h3>Three keys worth knowing</h3>
-        <dl class="keys small">
-          <dt><kbd>Ctrl</kbd> over lyrics</dt><dd>Toolbar: timing, size, next lyrics</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></dt><dd>Show or hide lyrics</dd>
-          <dt><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></dt><dd>Tap right as a line starts to fix timing</dd>
-        </dl>
-        <div class="guide-actions"><button class="ghost" data-g="back">Back</button><button class="primary" data-g="done">Done</button></div>
+        <div class="card">
+          <div class="row"><div class="lbl">Toolbar: timing, size, next lyrics</div><span class="keys"><kbd>Ctrl</kbd> over lyrics</span></div>
+          <div class="row"><div class="lbl">Show or hide lyrics</div><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></span></div>
+          <div class="row"><div class="lbl">Fix timing: tap as a line starts</div><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></div>
+        </div>
+        <div class="guide-actions"><button class="btn" data-g="back">Back</button><button class="btn accent" data-g="done">Done</button></div>
       </section>
     </div>
   </div>

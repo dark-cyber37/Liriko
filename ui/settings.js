@@ -1,24 +1,86 @@
+// Liriko settings window (Fluent 2 style).
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
 const DEFAULT_ACCENT = "#6cffd4";
 
 let settings = {};
+let defaults = {};
 let track = null;
 let art = null;
 let lyrics = null;
+let currentTab = "look";
 
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const patch = (p) => invoke("set_settings", { patch: p }).catch((e) => console.error(e));
+const icon = (id, cls = "ic") => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
 
-// ---------- tabs ----------
-for (const tab of $$(".tabs button")) {
-  tab.addEventListener("click", () => {
-    for (const t of $$(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
-    for (const p of $$(".panel")) p.hidden = p.dataset.panel !== tab.dataset.tab;
-  });
+// ---------- navigation ----------
+function showTab(name) {
+  currentTab = name;
+  for (const t of $$(".navlist button")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  if (!$("#find").value.trim()) for (const p of $$(".page")) p.hidden = p.dataset.panel !== name;
+  $("#main").scrollTop = 0;
 }
+for (const t of $$(".navlist button")) {
+  t.addEventListener("click", () => { clearSearch(); showTab(t.dataset.tab); });
+}
+
+// ---------- find a setting ----------
+function clearSearch() {
+  if (!$("#find").value) return;
+  $("#find").value = "";
+  applySearch();
+}
+function applySearch() {
+  const q = $("#find").value.trim().toLowerCase();
+  $(".nav").classList.toggle("searching", !!q);
+  const pages = $$(".page");
+  if (!q) {
+    for (const el of $$(".row, .card, .page h2")) el.classList.remove("filtered");
+    for (const p of pages) p.hidden = p.dataset.panel !== currentTab;
+    $("#noresults").hidden = true;
+    applyShowIf();
+    return;
+  }
+  let any = false;
+  for (const page of pages) {
+    let pageHit = false;
+    for (const card of $$(".card", page)) {
+      let cardHit = false;
+      for (const row of $$(".row", card)) {
+        const hit = row.textContent.toLowerCase().includes(q) && !row.hasAttribute("data-hidden-by-rule");
+        row.classList.toggle("filtered", !hit);
+        cardHit ||= hit;
+      }
+      card.classList.toggle("filtered", !cardHit);
+      const h = card.previousElementSibling;
+      if (h && h.tagName === "H2") h.classList.toggle("filtered", !cardHit);
+      pageHit ||= cardHit;
+    }
+    page.hidden = !pageHit;
+    any ||= pageHit;
+  }
+  $("#noresults").hidden = any;
+}
+$("#find").addEventListener("input", applySearch);
+$("#find").addEventListener("keydown", (e) => { if (e.key === "Escape") clearSearch(); });
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("#find").focus(); $("#find").select(); }
+});
+const style = document.createElement("style");
+style.textContent = ".filtered { display: none !important; }";
+document.head.appendChild(style);
+
+// ---------- quick toggles ----------
+const QUICK = {
+  show: { on: () => !settings.paused, flip: () => ({ paused: !settings.paused }) },
+  stage: { on: () => settings.layout === "stage", flip: () => ({ layout: settings.layout === "stage" ? "classic" : "stage" }) },
+  mini: { on: () => !!settings.miniMode, flip: () => ({ miniMode: !settings.miniMode }) },
+  latin: { on: () => !!settings.latinFirst, flip: () => ({ latinFirst: !settings.latinFirst }) },
+};
+for (const b of $$(".qt")) b.addEventListener("click", () => patch(QUICK[b.dataset.quick].flip()));
 
 // ---------- bindings ----------
 function fmt(el, v) {
@@ -26,12 +88,21 @@ function fmt(el, v) {
   if (el.dataset.fmt === "x") return `${Number(v).toFixed(1)}×`;
   return String(v);
 }
+function applyShowIf() {
+  for (const row of $$("[data-show-if]")) {
+    const [k, v] = row.dataset.showIf.split("=");
+    const hide = String(settings[k]) !== v;
+    row.hidden = hide;
+    row.toggleAttribute("data-hidden-by-rule", hide);
+  }
+}
+const same = (a, b) => JSON.stringify(typeof a === "string" ? a.toLowerCase() : a) === JSON.stringify(typeof b === "string" ? b.toLowerCase() : b);
 
 function fill(s) {
   settings = s || {};
-  for (const seg of $$(".seg[data-key]")) {
-    const v = String(settings[seg.dataset.key]);
-    for (const b of seg.querySelectorAll("button[value]")) b.setAttribute("aria-pressed", String(b.value.toLowerCase() === v.toLowerCase()));
+  for (const seg of $$("[data-key].seg, .swatches[data-key]")) {
+    const v = String(settings[seg.dataset.key]).toLowerCase();
+    for (const b of $$("button[value]", seg)) b.setAttribute("aria-pressed", String(b.value.toLowerCase() === v));
   }
   for (const el of $$("input[data-key]")) {
     const v = settings[el.dataset.key];
@@ -39,23 +110,26 @@ function fill(s) {
     else if (document.activeElement !== el) el.value = v ?? "";
   }
   for (const out of $$("output[data-for]")) out.textContent = fmt(out, settings[out.dataset.for]);
-  for (const row of $$("[data-show-if]")) {
-    const [k, v] = row.dataset.showIf.split("=");
-    row.hidden = String(settings[k]) !== v;
+  for (const b of $$(".qt")) b.setAttribute("aria-pressed", String(QUICK[b.dataset.quick].on()));
+  for (const row of $$("[data-key-row]")) {
+    const k = row.dataset.keyRow;
+    row.classList.toggle("changed", k in defaults && !same(settings[k], defaults[k]));
   }
+  applyShowIf();
+  if ($("#find").value.trim()) applySearch();
   renderChips();
   renderPresets();
   renderHotkeys();
   applyPreviewStyle();
+  showArt();
   if (!guideChecked) { guideChecked = true; if (!settings.onboarded) openGuide(); }
 }
 
-for (const seg of $$(".seg[data-key]")) {
+for (const seg of $$("[data-key].seg, .swatches[data-key]")) {
   seg.addEventListener("click", (e) => {
     const b = e.target.closest("button[value]");
     if (!b) return;
-    const v = seg.dataset.type === "number" ? Number(b.value) : b.value;
-    patch({ [seg.dataset.key]: v });
+    patch({ [seg.dataset.key]: seg.dataset.type === "number" ? Number(b.value) : b.value });
   });
 }
 for (const el of $$("input[data-key]")) {
@@ -71,16 +145,30 @@ for (const el of $$("input[data-key]")) {
   el.addEventListener(el.type === "range" || el.type === "color" ? "input" : "change", send);
 }
 
+// reset-to-default buttons
+for (const row of $$("[data-key-row]")) {
+  const k = row.dataset.keyRow;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "reset";
+  b.title = "Reset to default";
+  b.setAttribute("aria-label", "Reset to default");
+  b.innerHTML = icon("reset");
+  b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); patch({ [k]: defaults[k] }); });
+  const lbl = $(".lbl", row);
+  lbl.after(b);
+}
+
 // ---------- language chips ----------
 function renderChips() {
   const box = $("#chips");
-  for (const c of box.querySelectorAll(".chip")) c.remove();
+  for (const c of $$(".chip", box)) c.remove();
   for (const code of settings.excludedLangs || []) {
     const chip = document.createElement("span");
     chip.className = "chip";
-    chip.textContent = code;
+    chip.append(code);
     const x = document.createElement("button");
-    x.textContent = "×";
+    x.innerHTML = icon("x");
     x.setAttribute("aria-label", `Translate ${code} again`);
     x.addEventListener("click", () => patch({ excludedLangs: (settings.excludedLangs || []).filter((c) => c !== code) }));
     chip.appendChild(x);
@@ -98,7 +186,7 @@ $("#chip-in").addEventListener("keydown", (e) => {
 const LOOK_KEYS = ["layout", "stageLines", "align", "valign", "font", "fontScale", "outline", "textColor",
   "karaoke", "artColors", "showNext", "spacious", "backdrop", "latinFirst"];
 
-function presetButtons(box, withDelete) {
+function presetButtons(box, editable) {
   box.textContent = "";
   (settings.presets || []).forEach((p, i) => {
     const wrap = document.createElement("span");
@@ -108,17 +196,23 @@ function presetButtons(box, withDelete) {
     apply.textContent = p.name;
     apply.addEventListener("click", () => invoke("apply_preset_cmd", { index: i }));
     wrap.appendChild(apply);
-    if (withDelete) {
+    if (editable) {
       const del = document.createElement("button");
       del.className = "del";
-      del.textContent = "×";
+      del.innerHTML = icon("x");
       del.setAttribute("aria-label", `Delete look ${p.name}`);
       del.addEventListener("click", () => patch({ presets: settings.presets.filter((_, k) => k !== i) }));
       wrap.appendChild(del);
     }
     box.appendChild(wrap);
   });
-  if (!(settings.presets || []).length) box.textContent = "No saved looks yet.";
+  if (editable) {
+    const add = document.createElement("span");
+    add.className = "preset add";
+    add.innerHTML = `<button type="button">${icon("plus")}Save current look</button>`;
+    add.firstChild.addEventListener("click", () => { $("#save-look").hidden = false; $("#look-name").focus(); });
+    box.appendChild(add);
+  }
 }
 function renderPresets() {
   presetButtons($("#presets"), true);
@@ -132,33 +226,35 @@ $("#save-look").addEventListener("submit", (e) => {
   const others = (settings.presets || []).filter((p) => p.name.toLowerCase() !== name.toLowerCase());
   patch({ presets: [...others, { name, look }] });
   $("#look-name").value = "";
+  $("#save-look").hidden = true;
 });
+$("#save-cancel").addEventListener("click", () => { $("#save-look").hidden = true; });
 
 // ---------- lyrics search ----------
 const fmtTime = (s) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+function msg(box, text) { box.textContent = ""; const m = document.createElement("div"); m.className = "msg"; m.textContent = text; box.appendChild(m); }
 $("#search").addEventListener("submit", async (e) => {
   e.preventDefault();
   const artist = $("#q-artist").value, title = $("#q-title").value;
   const box = $("#results");
-  if (!title.trim()) { box.innerHTML = '<div class="msg">Type the song title first.</div>'; return; }
-  box.innerHTML = '<div class="msg">Searching LRCLib and Musixmatch…</div>';
+  if (!title.trim()) return msg(box, "Type the song title first.");
+  msg(box, "Searching LRCLib and Musixmatch…");
   let hits = [];
   try { hits = await invoke("search_lyrics", { artist, title }); }
-  catch (err) { box.innerHTML = ""; const m = document.createElement("div"); m.className = "msg"; m.textContent = `Search failed: ${err}`; box.appendChild(m); return; }
+  catch (err) { return msg(box, `Search failed: ${err}`); }
   box.textContent = "";
-  if (!hits.length) { box.innerHTML = '<div class="msg">Nothing found. Try the title only, or the original-language title.</div>'; return; }
+  if (!hits.length) return msg(box, "Nothing found. Try the title only, or the original-language title.");
   for (const h of hits) {
-    const row = document.createElement("div");
-    row.className = "hit";
+    const row = document.createElement("div"); row.className = "hit";
     const t1 = document.createElement("div"); t1.className = "t"; t1.textContent = h.label;
     const m = document.createElement("div"); m.className = "m";
     const k = document.createElement("span"); k.className = `kind ${h.kind}`; k.textContent = h.kind;
     m.append(k, `${h.provider === "musixmatch" ? "Musixmatch" : "LRCLib"}${h.duration ? `, ${fmtTime(h.duration)}` : ""}`);
     const p = document.createElement("div"); p.className = "p"; p.textContent = h.preview;
-    const use = document.createElement("button"); use.className = "primary use"; use.textContent = "Use";
+    const use = document.createElement("button"); use.className = "btn accent use"; use.textContent = "Use";
     use.addEventListener("click", async () => {
-      try { await invoke("use_search_result", { index: h.index }); use.textContent = "Using"; use.disabled = true; }
-      catch (err) { use.textContent = "Play the song first"; }
+      try { await invoke("use_search_result", { index: h.index }); use.textContent = "In use"; use.disabled = true; }
+      catch (_) { use.textContent = "Play the song first"; }
     });
     row.append(t1, use, m, p);
     box.appendChild(row);
@@ -171,15 +267,11 @@ function prefillSearch() {
   $("#results").textContent = "";
 }
 
-// ---------- editable shortcuts ----------
+// ---------- shortcuts ----------
 const HK_LABELS = {
   toggle: "Show or hide lyrics", stage: "Classic or karaoke stage", align: "Change alignment",
   mini: "Mini player", unlock: "Unlock or lock the window", next: "Next lyrics match",
   tap: "Tap sync", earlier: "Lyrics earlier", later: "Lyrics later", reset_offset: "Reset timing",
-};
-const HK_DEFAULTS = {
-  tap: "Ctrl+Alt+T", stage: "Ctrl+Alt+K", align: "Ctrl+Alt+A", toggle: "Ctrl+Alt+L", unlock: "Ctrl+Alt+U",
-  mini: "Ctrl+Alt+M", next: "Ctrl+Alt+N", earlier: "Ctrl+Alt+Left", later: "Ctrl+Alt+Right", reset_offset: "Ctrl+Alt+0",
 };
 const ARROWS = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
 const pretty = (s) => (s ? s.split("+").map((p) => ARROWS[p] || p).join(" + ") : "Off");
@@ -190,32 +282,37 @@ function renderHotkeys() {
   const map = settings.hotkeys || {};
   box.textContent = "";
   for (const action of Object.keys(HK_LABELS)) {
-    const row = document.createElement("div"); row.className = "hk-row";
-    const label = document.createElement("span"); label.textContent = HK_LABELS[action];
-    const key = document.createElement("button"); key.className = "hk-key"; key.dataset.action = action;
+    const row = document.createElement("div"); row.className = "row";
+    const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = HK_LABELS[action];
+    const key = document.createElement("button"); key.className = "hk-key";
     key.textContent = recording === action ? "Press keys…" : pretty(map[action]);
     key.classList.toggle("off", !map[action]);
     key.classList.toggle("rec", recording === action);
-    key.addEventListener("click", () => { recording = action; renderHotkeys(); key.focus(); });
-    row.append(label, key);
+    key.addEventListener("click", () => { recording = action; renderHotkeys(); });
+    row.append(lbl, key);
+    if (defaults.hotkeys && (map[action] || "") !== (defaults.hotkeys[action] || "")) {
+      const r = document.createElement("button");
+      r.className = "reset"; r.title = "Reset to default"; r.innerHTML = icon("reset");
+      r.addEventListener("click", () => saveHotkey(action, defaults.hotkeys[action] || ""));
+      row.classList.add("changed");
+      lbl.after(r);
+    }
     box.appendChild(row);
   }
 }
-
 function keyName(code) {
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (code.startsWith("Arrow")) return code.slice(5);
-  return code; // F1..F24, Space, Comma, Numpad0, ...
+  return code;
 }
-
 window.addEventListener("keydown", (e) => {
   if (!recording) return;
   e.preventDefault(); e.stopPropagation();
   const action = recording;
   if (e.key === "Escape") { recording = null; renderHotkeys(); return; }
   if (e.key === "Backspace" || e.key === "Delete") { recording = null; saveHotkey(action, ""); return; }
-  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return; // wait for the real key
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
   const mods = [];
   if (e.ctrlKey) mods.push("Ctrl");
   if (e.altKey) mods.push("Alt");
@@ -226,15 +323,10 @@ window.addEventListener("keydown", (e) => {
   recording = null;
   saveHotkey(action, [...mods, k].join("+"));
 }, true);
-
 function saveHotkey(action, keys) {
   const map = { ...(settings.hotkeys || {}) };
   const clash = keys && Object.entries(map).find(([a, k]) => a !== action && (k || "").toLowerCase() === keys.toLowerCase());
-  if (clash) {
-    showProblems([`${pretty(keys)} is already used for "${HK_LABELS[clash[0]]}".`]);
-    renderHotkeys();
-    return;
-  }
+  if (clash) { showProblems([`${pretty(keys)} is already used for “${HK_LABELS[clash[0]]}”.`]); renderHotkeys(); return; }
   map[action] = keys;
   showProblems([]);
   patch({ hotkeys: map });
@@ -244,7 +336,7 @@ function showProblems(list) {
   el.hidden = !list.length;
   el.textContent = list.join(" ");
 }
-$("#hk-reset").addEventListener("click", () => { showProblems([]); patch({ hotkeys: { ...HK_DEFAULTS } }); });
+$("#hk-reset").addEventListener("click", () => { showProblems([]); if (defaults.hotkeys) patch({ hotkeys: { ...defaults.hotkeys } }); });
 
 // ---------- first-run guide ----------
 let guideChecked = false;
@@ -253,7 +345,7 @@ function showStep(n) {
   guideStep = n;
   for (const s of $$(".guide-card section")) s.hidden = Number(s.dataset.step) !== n;
   $$(".guide-steps li").forEach((li, i) => li.classList.toggle("on", i < n));
-  $(`.guide-card section[data-step="${n}"] .primary`)?.focus();
+  $(`.guide-card section[data-step="${n}"] .accent`)?.focus();
 }
 function openGuide() { $("#guide").hidden = false; showStep(1); }
 function closeGuide() { $("#guide").hidden = true; patch({ onboarded: true }); }
@@ -276,33 +368,45 @@ $("#next").addEventListener("click", () => invoke("next_candidate"));
 $("#tap").addEventListener("click", () => invoke("tap_sync"));
 $("#unlock").addEventListener("click", () => invoke("set_move_mode", { on: true }));
 
+function sourceText(l) {
+  const name = l.provider === "musixmatch" ? "Musixmatch" : "LRCLib";
+  return `${name}, ${R.syncKind(l)}`;
+}
 function showLyricsInfo(l) {
   lyrics = l;
   const v = Number(l?.offset || 0);
   $("#offset").textContent = `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)} s`;
   const src = $("#source");
+  const badge = $("#now-src");
+  badge.hidden = true;
   if (!l || l.status === "idle") src.textContent = "Nothing loaded yet";
   else if (l.status === "loading") src.textContent = "Looking for lyrics…";
   else if (l.status === "none") src.textContent = "No lyrics found for this song";
   else {
-    const name = l.provider === "musixmatch" ? "Musixmatch" : "LRCLib";
     const of = l.candidateCount > 1 ? `, match ${l.candidateIndex + 1} of ${l.candidateCount}` : "";
-    src.textContent = `${name} (${R.syncKind(l)})${of}: ${l.label}`;
+    src.textContent = `${sourceText(l)}${of}: ${l.label}`;
+    badge.textContent = sourceText(l);
+    badge.hidden = false;
   }
   $("#next").disabled = !(l && l.candidateCount > 1);
 }
-
 function showTrack() {
   $("#now-title").textContent = track ? track.title : "Nothing playing";
   $("#now-sub").textContent = track ? track.artist || "Unknown artist" : "Play a song anywhere on your PC";
 }
-
+let lastArt = "";
 async function showArt() {
   const url = art && track && art.trackId === track.id ? art.url : "";
   const img = $("#now-art");
   if (url) img.src = url; else img.removeAttribute("src");
+  const bd = $("#backdrop");
+  if (url !== lastArt) {
+    lastArt = url;
+    bd.style.backgroundImage = url ? `url("${url}")` : "";
+    bd.classList.toggle("on", !!url);
+  }
   const accent = settings.artColors && url ? await R.pickAccent(url, DEFAULT_ACCENT) : DEFAULT_ACCENT;
-  document.documentElement.style.setProperty("--accent", accent);
+  document.documentElement.style.setProperty("--art-accent", accent);
 }
 
 // ---------- live preview ----------
@@ -321,7 +425,6 @@ const SAMPLE = {
   ],
 };
 const LOOP = 12.4;
-
 const pvWin = $("#pv-win");
 const pvClassic = new R.Classic({
   line: $("#pv-cur"), text: $("#pv-cur .text"), roman: $("#pv-cur .roman"), trans: $("#pv-cur .trans"),
@@ -340,14 +443,13 @@ function applyPreviewStyle() {
   pvWin.style.setProperty("--fs", (settings.fontScale || 1) * 0.62);
   pvWin.style.setProperty("--ol", settings.outline ?? 1);
   pvWin.style.setProperty("--main", settings.textColor || "#ffffff");
+  pvWin.style.setProperty("--accent", "var(--art-accent, #6cffd4)");
   pvClassic.reset();
   pvStage.reset();
 }
 
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pvTag = $("#pv-tag");
-
-// Real lyrics of the song playing now, when we have them; otherwise the sample.
 function liveLyrics() {
   return track && lyrics && lyrics.status === "ok" && lyrics.trackId === track.id && lyrics.lines?.length ? lyrics : null;
 }
@@ -357,7 +459,6 @@ function liveElapsed() {
   if (track.durationSec > 0) e = Math.min(e, track.durationSec);
   return e - (lyrics.offset || 0);
 }
-
 let lastSrc = null;
 function tick(now) {
   const live = liveLyrics();
@@ -372,8 +473,7 @@ function tick(now) {
   const idx = R.lineIndex(src, e, track?.durationSec);
   const o = {
     karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate,
-    valign: settings.valign || "bottom", stageLines: settings.stageLines || 5,
-    latinFirst: !!settings.latinFirst,
+    valign: settings.valign || "bottom", stageLines: settings.stageLines || 5, latinFirst: !!settings.latinFirst,
   };
   if (settings.layout === "stage") pvStage.render(src, e, idx, o);
   else pvClassic.render(src, e, idx, o);
@@ -382,45 +482,50 @@ function tick(now) {
 
 // ---------- start ----------
 (async () => {
-  await listen("settings", (e) => { fill(e.payload); showArt(); });
+  invoke("window_info").then((w) => document.documentElement.classList.toggle("mica", !!w?.mica)).catch(() => {});
+  try { defaults = await invoke("settings_defaults"); } catch (_) { defaults = {}; }
+
+  await listen("settings", (e) => fill(e.payload));
   await listen("lyrics", (e) => showLyricsInfo(e.payload));
-  await listen("track", (e) => { const changed = track?.id !== e.payload.id; track = e.payload; if (changed) { showTrack(); showArt(); prefillSearch(); } });
-  await listen("hotkey_problems", (e) => showProblems(e.payload || []));
+  await listen("track", (e) => {
+    const changed = track?.id !== e.payload.id;
+    track = e.payload;
+    if (changed) { showTrack(); showArt(); prefillSearch(); }
+  });
   await listen("art", (e) => { art = e.payload; showArt(); });
+  await listen("hotkey_problems", (e) => showProblems(e.payload || []));
 
   const snap = await invoke("get_snapshot");
   track = snap.track; art = snap.art;
   fill(snap.settings);
   showTrack();
-  showArt();
   showLyricsInfo(snap.lyrics);
   prefillSearch();
   invoke("hotkey_problems").then(showProblems).catch(() => {});
 
-  // hide options that only exist on Windows
   const os = await invoke("platform").catch(() => "windows");
   document.documentElement.dataset.os = os;
   for (const el of $$("[data-os]")) if (el.dataset.os !== os) el.remove();
   if (os === "macos") {
-    for (const el of $$(".note")) el.textContent = el.textContent.replace("Win", "Cmd");
+    for (const el of $$(".lbl")) if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.textContent = el.firstChild.textContent.replace("Start with Windows", "Start at login");
   }
 
-  // version + release channel, bottom of the sidebar
   invoke("app_info").then((i) => {
     const names = { stable: "Stable", beta: "Beta", dev: "Dev build", local: "Local build" };
     const el = $("#about");
     el.textContent = "";
-    const v = document.createElement("strong"); v.textContent = `Liriko ${i.version}`;
+    const v = document.createElement("strong"); v.textContent = `Version ${i.version}`;
     const ch = document.createElement("span"); ch.className = `ch ${i.channel}`;
     ch.textContent = (names[i.channel] || i.channel) + (i.build && i.channel !== "stable" ? ` #${i.build}` : "");
     el.append(v, ch);
   }).catch(() => {});
 
-  const mons = await invoke("list_monitors");
+  const mons = await invoke("list_monitors").catch(() => []);
   const box = $("#monitors");
   if (!mons.length) box.textContent = "Only one screen found";
   mons.forEach((name, i) => {
     const b = document.createElement("button");
+    b.className = "btn";
     b.textContent = name;
     b.addEventListener("click", () => invoke("move_monitor", { index: i }));
     box.appendChild(b);
