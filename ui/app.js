@@ -114,8 +114,12 @@ function render() {
   if (mArtist.textContent !== artist) mArtist.textContent = artist;
 }
 
+function currentArtUrl() {
+  return art && track && art.trackId === track.id ? art.url : "";
+}
 async function applyArt() {
-  const url = art && track && art.trackId === track.id ? art.url : "";
+  const url = currentArtUrl();
+  R.applyFrame(body, settings, url);
   if (url) cover.src = url; else cover.removeAttribute("src");
   const accent = settings.artColors && url ? await R.pickAccent(url, DEFAULT_ACCENT) : DEFAULT_ACCENT;
   document.documentElement.style.setProperty("--accent", accent);
@@ -159,7 +163,7 @@ function applySettings(s) {
   body.classList.toggle("mini", !!settings.miniMode);
   body.classList.toggle("no-next", settings.showNext === false);
   body.classList.toggle("spacious", !!settings.spacious);
-  body.classList.toggle("backdrop", !!settings.backdrop);
+  R.applyFrame(body, settings, currentArtUrl());
   if (settings.moveMode) body.classList.remove("hovered");
   if (prevArt !== settings.artColors) applyArt();
   classic.reset();
@@ -172,16 +176,18 @@ function applyOutline() {
   const base = settings.outline ?? 1;
   const boost = luma >= 0 ? 1 + Math.max(0, luma - 0.45) * 2.6 : 1;
   document.documentElement.style.setProperty("--ol", (base * boost).toFixed(2));
-  body.classList.toggle("bright-bg", luma > 0.72 && !settings.backdrop);
+  body.classList.toggle("bright-bg", luma > 0.72 && !body.classList.contains("frame-dense"));
 }
 
 // Tell Rust where the lyrics are, so "hide on hover" only reacts to them.
 let lastRect = "";
 function reportHitRect() {
-  const el = settings.miniMode ? card : settings.layout === "stage" ? kstage : box;
+  const hug = body.classList.contains("framed") && settings.frameFit !== "window";
+  const el = settings.miniMode || hug ? card : settings.layout === "stage" ? kstage : box;
   // while the toolbar is open, the whole window counts, so you can reach the buttons
   const r = interactive ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
   const has = (settings.miniMode || hasContent || statusEl.textContent) && !settings.paused;
+  body.classList.toggle("blank", !has);
   const v = has ? [r.left, r.top, r.width, r.height].map(Math.round) : [0, 0, 0, 0];
   const k = v.join(",");
   if (k !== lastRect) {

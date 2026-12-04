@@ -1,25 +1,25 @@
-/* Liriko settings: Windows 11 / Fluent 2 style. Light and dark follow the system. */
+/* Liriko settings: flat Windows 11 style (solid surfaces, no Mica).
+   Light/dark: html[data-theme] set by settings.js (System / Light / Dark). */
 :root {
   color-scheme: dark;
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, "SF Pro Text", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif;
 
-  --solid: #202020;                       /* window when Mica isn't available */
-  --mica-tint: rgba(32, 32, 32, .55);     /* over Mica */
-  --nav-hover: rgba(255, 255, 255, .06);
-  --nav-active: rgba(255, 255, 255, .09);
-  --card: rgba(255, 255, 255, .05);
-  --card-hover: rgba(255, 255, 255, .075);
-  --stroke: rgba(255, 255, 255, .07);
-  --stroke-strong: rgba(255, 255, 255, .14);
-  --ctl: rgba(255, 255, 255, .06);
-  --ctl-hover: rgba(255, 255, 255, .09);
-  --ctl-stroke: rgba(255, 255, 255, .09);
-  --ctl-stroke-bottom: rgba(255, 255, 255, .05);
-  --input: rgba(0, 0, 0, .28);
+  --solid: #202020;          /* window */
+  --nav-hover: #2d2d2d;
+  --nav-active: #2d2d2d;
+  --card: #2b2b2b;
+  --card-hover: #323232;
+  --stroke: #1c1c1c;
+  --stroke-strong: #3d3d3d;
+  --ctl: #373737;
+  --ctl-hover: #3c3c3c;
+  --ctl-stroke: #444444;
+  --ctl-stroke-bottom: #3a3a3a;
+  --input: #1f1f1f;
   --text: #ffffff;
-  --text-2: rgba(255, 255, 255, .78);
-  --text-3: rgba(255, 255, 255, .54);
+  --text-2: #cfcfcf;
+  --text-3: #9d9d9d;
   --accent: #6cffd4;
   --accent-hover: #8affde;
   --on-accent: #032c25;
@@ -27,59 +27,60 @@
   --danger: #ff9b9b;
   --shadow: 0 8px 24px rgba(0, 0, 0, .28);
   --desk: linear-gradient(160deg, #2b3242, #161922);
+  --art-op: .32;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --solid: #f3f3f3;
-    --mica-tint: rgba(243, 243, 243, .55);
-    --nav-hover: rgba(0, 0, 0, .04);
-    --nav-active: rgba(0, 0, 0, .06);
-    --card: rgba(255, 255, 255, .72);
-    --card-hover: rgba(255, 255, 255, .9);
-    --stroke: rgba(0, 0, 0, .06);
-    --stroke-strong: rgba(0, 0, 0, .12);
-    --ctl: rgba(255, 255, 255, .8);
-    --ctl-hover: rgba(249, 249, 249, .9);
-    --ctl-stroke: rgba(0, 0, 0, .07);
-    --ctl-stroke-bottom: rgba(0, 0, 0, .16);
-    --input: rgba(255, 255, 255, .8);
-    --text: rgba(0, 0, 0, .9);
-    --text-2: rgba(0, 0, 0, .64);
-    --text-3: rgba(0, 0, 0, .46);
-    --accent: #0a8f80;
-    --accent-hover: #0c9f8f;
-    --on-accent: #ffffff;
-    --accent-text: #087567;
-    --danger: #c42b1c;
-    --shadow: 0 8px 24px rgba(0, 0, 0, .1);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --solid: #f3f3f3;
+  --nav-hover: #eaeaea;
+  --nav-active: #e6e6e6;
+  --card: #fbfbfb;
+  --card-hover: #f6f6f6;
+  --stroke: #e5e5e5;
+  --stroke-strong: #d1d1d1;
+  --ctl: #fdfdfd;
+  --ctl-hover: #f6f6f6;
+  --ctl-stroke: #e0e0e0;
+  --ctl-stroke-bottom: #c4c4c4;
+  --input: #ffffff;
+  --text: #1a1a1a;
+  --text-2: #5c5c5c;
+  --text-3: #858585;
+  --accent: #0a8f80;
+  --accent-hover: #0c9f8f;
+  --on-accent: #ffffff;
+  --accent-text: #087567;
+  --danger: #c42b1c;
+  --shadow: 0 6px 18px rgba(0, 0, 0, .08);
+  --art-op: .22;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 html { background: var(--solid); }
-html.mica { background: transparent; }
 body {
   font: 14px/20px var(--font);
   color: var(--text);
-  background: transparent;
+  background: var(--solid);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
-html.mica body { background: var(--mica-tint); }
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
 
-/* blurred cover of the current song behind everything */
+/* blurred cover of the current song, only behind the preview column */
+.side { position: relative; isolation: isolate; }
 .backdrop {
-  position: fixed; inset: -60px; z-index: 0; pointer-events: none;
-  background-size: cover; background-position: center;
-  filter: blur(70px) saturate(1.4);
-  opacity: 0; transition: opacity .8s ease, background-image .8s ease;
+  position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
 }
-.backdrop.on { opacity: .28; }
-@media (prefers-color-scheme: light) { .backdrop.on { opacity: .22; } }
+.backdrop::before {
+  content: ""; position: absolute; inset: -40px;
+  background: var(--art-img, none) center / cover;
+  filter: blur(50px) saturate(1.3);
+  opacity: 0; transition: opacity .8s ease;
+  mask-image: linear-gradient(to bottom, #000 30%, transparent 95%);
+}
+.backdrop.on::before { opacity: var(--art-op); }
 
 .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -384,3 +385,34 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 
 /* elements with their own display value still honour the hidden attribute */
 [hidden] { display: none !important; }
+
+/* ---------- theme page ---------- */
+.btns { display: flex; gap: 8px; flex: none; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.theme {
+  display: flex; flex-direction: column; gap: 8px; padding: 8px; cursor: pointer; text-align: left;
+  border-radius: 8px; background: var(--ctl); border: 1px solid var(--ctl-stroke); color: var(--text);
+}
+.theme:hover { background: var(--ctl-hover); }
+.theme[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme .tdemo {
+  --accent: var(--art-accent, #6cffd4);
+  display: grid; place-items: center; height: 58px; border-radius: 6px; overflow: hidden;
+  background: linear-gradient(135deg, #3b4a6b, #8a5a7a 55%, #d9a06b);
+}
+.theme .tdemo .frame-hug {
+  font: 600 15px/1 Bahnschrift, "Segoe UI", sans-serif; color: #fff;
+  --f-pad: 10px !important;
+}
+.theme .tdemo:not(.frame-dense) .frame-hug { text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.theme span.tname { font-weight: 600; font-size: 13px; }
+.share-err { color: #ff99a4; margin: 8px 0 0; min-height: 1em; }
+.share-err:empty { display: none; }
+:root[data-theme="light"] .share-err { color: #c42b1c; }
+#share-name { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+#share-text {
+  width: 100%; box-sizing: border-box; resize: vertical;
+  font: 12px/1.45 "Cascadia Mono", Consolas, monospace; color: var(--text);
+  padding: 8px 10px; border-radius: 6px; background: var(--ctl); border: 1px solid var(--ctl-stroke);
+}
+#share-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; }

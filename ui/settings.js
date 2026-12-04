@@ -86,20 +86,33 @@ for (const b of $$(".qt")) b.addEventListener("click", () => patch(QUICK[b.datas
 function fmt(el, v) {
   if (el.dataset.fmt === "pct") return `${Math.round(v * 100)}%`;
   if (el.dataset.fmt === "x") return `${Number(v).toFixed(1)}×`;
+  if (el.dataset.fmt === "px") return `${Math.round(v)} px`;
   return String(v);
 }
 function applyShowIf() {
   for (const row of $$("[data-show-if]")) {
-    const [k, v] = row.dataset.showIf.split("=");
-    const hide = String(settings[k]) !== v;
+    const m = row.dataset.showIf.match(/^(\w+)(!?=)(.*)$/);
+    const val = String(settings[m[1]]);
+    const hide = m[2] === "=" ? val !== m[3] : val === m[3];
     row.hidden = hide;
     row.toggleAttribute("data-hidden-by-rule", hide);
   }
 }
 const same = (a, b) => JSON.stringify(typeof a === "string" ? a.toLowerCase() : a) === JSON.stringify(typeof b === "string" ? b.toLowerCase() : b);
 
+// ---------- light / dark for this window ----------
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+function applyUiTheme() {
+  const pick = settings.uiTheme || "system";
+  const theme = pick === "system" ? (darkMQ.matches ? "dark" : "light") : pick;
+  document.documentElement.dataset.theme = theme;
+}
+darkMQ.addEventListener("change", applyUiTheme);
+applyUiTheme();
+
 function fill(s) {
   settings = s || {};
+  applyUiTheme();
   for (const seg of $$("[data-key].seg, .swatches[data-key]")) {
     const v = String(settings[seg.dataset.key]).toLowerCase();
     for (const b of $$("button[value]", seg)) b.setAttribute("aria-pressed", String(b.value.toLowerCase() === v));
@@ -107,6 +120,7 @@ function fill(s) {
   for (const el of $$("input[data-key]")) {
     const v = settings[el.dataset.key];
     if (el.type === "checkbox") el.checked = !!v;
+    else if (el.type === "color") { if (/^#[0-9a-f]{6}$/i.test(v || "") && document.activeElement !== el) el.value = v; }
     else if (document.activeElement !== el) el.value = v ?? "";
   }
   for (const out of $$("output[data-for]")) out.textContent = fmt(out, settings[out.dataset.for]);
@@ -119,6 +133,7 @@ function fill(s) {
   if ($("#find").value.trim()) applySearch();
   renderChips();
   renderPresets();
+  renderThemes();
   renderHotkeys();
   applyPreviewStyle();
   showArt();
@@ -184,7 +199,102 @@ $("#chip-in").addEventListener("keydown", (e) => {
 
 // ---------- saved looks ----------
 const LOOK_KEYS = ["layout", "stageLines", "align", "valign", "font", "fontScale", "outline", "textColor",
-  "karaoke", "artColors", "showNext", "spacious", "backdrop", "latinFirst"];
+  "karaoke", "artColors", "showNext", "spacious", "latinFirst",
+  "frame", "frameColor", "frameColor2", "frameOpacity", "frameFit", "frameRadius", "framePadding", "frameShadow",
+  "borderWidth", "borderColor", "borderStyle", "borderGlow"];
+const THEME_KEYS = LOOK_KEYS.slice(LOOK_KEYS.indexOf("frame"));
+
+// ---------- theme starting points ----------
+const CLEAR = { frame: "none", borderWidth: 0, borderGlow: false, frameShadow: false, frameFit: "lyrics" };
+const THEMES = [
+  { name: "Clear", look: { ...CLEAR } },
+  { name: "Dark box", look: { ...CLEAR, frame: "solid", frameColor: "#080a0e", frameOpacity: 0.8, frameRadius: 12, framePadding: 14 } },
+  { name: "Glass", look: { ...CLEAR, frame: "glass", frameColor: "#1d2433", frameOpacity: 0.7, frameRadius: 18, framePadding: 16,
+      borderWidth: 1, borderColor: "#ffffff", borderStyle: "solid", frameShadow: true } },
+  { name: "Neon", look: { ...CLEAR, frame: "solid", frameColor: "#05060a", frameOpacity: 0.55, frameRadius: 16, framePadding: 16,
+      borderWidth: 2, borderColor: "accent", borderStyle: "solid", borderGlow: true } },
+  { name: "Sunset", look: { ...CLEAR, frame: "gradient", frameColor: "#ff5f6d", frameColor2: "#ffc371", frameOpacity: 0.6,
+      frameRadius: 22, framePadding: 18, frameShadow: true } },
+  { name: "Album art", look: { ...CLEAR, frame: "art", frameColor: "#0b0e15", frameOpacity: 0.75, frameRadius: 18, framePadding: 18, frameShadow: true } },
+  { name: "Retro", look: { ...CLEAR, frame: "solid", frameColor: "#000000", frameOpacity: 0.85, frameRadius: 0, framePadding: 12,
+      borderWidth: 2, borderColor: "#33ff66", borderStyle: "dashed" } },
+  { name: "Stage light", look: { ...CLEAR, frame: "gradient", frameColor: "#0b0e15", frameColor2: "accent", frameOpacity: 0.7,
+      frameFit: "window", frameRadius: 20, framePadding: 16, borderWidth: 1, borderColor: "accent", borderStyle: "solid" } },
+];
+function renderThemes() {
+  const box = $("#themes");
+  if (!box.childElementCount) {
+    for (const t of THEMES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "theme";
+      b.innerHTML = `<span class="tdemo"><span class="frame-hug">Aa あ</span></span><span class="tname"></span>`;
+      $(".tname", b).textContent = t.name;
+      R.applyFrame($(".tdemo", b), { ...defaults, ...t.look, frameFit: "lyrics" }, lastArt, 0.6);
+      b.addEventListener("click", () => patch(t.look));
+      box.appendChild(b);
+    }
+  }
+  [...box.children].forEach((b, i) => {
+    const t = { ...defaults, ...THEMES[i].look };
+    const on = THEME_KEYS.every((k) => !(k in t) || same(settings[k], t[k]));
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+// ---------- share a look ----------
+const share = $("#share");
+let shareMode = "import";
+function openShare(mode) {
+  shareMode = mode;
+  const exp = mode === "export";
+  $("#share-title").textContent = exp ? "Copy this look" : "Paste a look";
+  $("#share-help").textContent = exp ? "Send this text to someone. They paste it under Theme, Share." : "Paste the text someone shared with you. It is added to your saved looks.";
+  $("#share-go").textContent = exp ? "Copy" : "Add look";
+  $("#share-name").hidden = exp;
+  $("#share-err").textContent = "";
+  const text = $("#share-text");
+  if (exp) {
+    const look = {};
+    for (const k of LOOK_KEYS) look[k] = settings[k];
+    text.value = JSON.stringify({ liriko: "look", version: 1, look }, null, 1);
+    text.readOnly = true;
+  } else {
+    text.value = "";
+    text.readOnly = false;
+    $("#share-name").value = "";
+  }
+  share.hidden = false;
+  (exp ? $("#share-go") : text).focus();
+}
+function closeShare() { share.hidden = true; }
+$("#look-export").addEventListener("click", () => openShare("export"));
+$("#look-import").addEventListener("click", () => openShare("import"));
+$("#share-close").addEventListener("click", closeShare);
+share.addEventListener("keydown", (e) => { if (e.key === "Escape") closeShare(); });
+$("#share-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#share-text");
+  if (shareMode === "export") {
+    text.select();
+    try { await navigator.clipboard.writeText(text.value); } catch (_) { document.execCommand("copy"); }
+    $("#share-go").textContent = "Copied";
+    setTimeout(closeShare, 700);
+    return;
+  }
+  let data;
+  try { data = JSON.parse(text.value); } catch (_) { $("#share-err").textContent = "That is not a Liriko look. Paste the whole text, including the { } brackets."; return; }
+  const src = data && typeof data.look === "object" ? data.look : data;
+  const look = {};
+  for (const k of [...LOOK_KEYS, "backdrop"]) if (src && k in src && typeof src[k] !== "object") look[k] = src[k];
+  if (!Object.keys(look).length) { $("#share-err").textContent = "No look settings found in that text."; return; }
+  const name = $("#share-name").value.trim() || (typeof data.name === "string" && data.name.slice(0, 28)) || `Shared look ${(settings.presets || []).length + 1}`;
+  const others = (settings.presets || []).filter((p) => p.name.toLowerCase() !== name.toLowerCase());
+  await patch({ presets: [...others, { name, look }] });
+  closeShare();
+  const i = others.length;
+  invoke("apply_preset_cmd", { index: i });
+});
 
 function presetButtons(box, editable) {
   box.textContent = "";
@@ -402,8 +512,9 @@ async function showArt() {
   const bd = $("#backdrop");
   if (url !== lastArt) {
     lastArt = url;
-    bd.style.backgroundImage = url ? `url("${url}")` : "";
+    bd.style.setProperty("--art-img", url ? `url("${url}")` : "none");
     bd.classList.toggle("on", !!url);
+    R.applyFrame($("#desk"), settings, url, 0.62);
   }
   const accent = settings.artColors && url ? await R.pickAccent(url, DEFAULT_ACCENT) : DEFAULT_ACCENT;
   document.documentElement.style.setProperty("--art-accent", accent);
@@ -439,7 +550,7 @@ function applyPreviewStyle() {
   pvWin.dataset.layout = settings.layout || "classic";
   pvWin.classList.toggle("no-next", settings.showNext === false);
   pvWin.classList.toggle("spacious", !!settings.spacious);
-  pvWin.classList.toggle("backdrop", !!settings.backdrop);
+  R.applyFrame($("#desk"), settings, lastArt, 0.62);
   pvWin.style.setProperty("--fs", (settings.fontScale || 1) * 0.62);
   pvWin.style.setProperty("--ol", settings.outline ?? 1);
   pvWin.style.setProperty("--main", settings.textColor || "#ffffff");
@@ -482,7 +593,6 @@ function tick(now) {
 
 // ---------- start ----------
 (async () => {
-  invoke("window_info").then((w) => document.documentElement.classList.toggle("mica", !!w?.mica)).catch(() => {});
   try { defaults = await invoke("settings_defaults"); } catch (_) { defaults = {}; }
 
   await listen("settings", (e) => fill(e.payload));

@@ -320,5 +320,44 @@
     });
   }
 
-  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent };
+  // ---------- theme frame (background + border around the lyrics) ----------
+  // Sets data-frame / data-frame-fit and --f-* variables on `el`; lyrics.css draws it.
+  const col = (c, fallback) => (c === "accent" ? "var(--accent)" : /^#[0-9a-f]{3,8}$/i.test(c || "") ? c : fallback);
+  const mix = (c, pct) => `color-mix(in srgb, ${c} ${Math.round(pct)}%, transparent)`;
+  function applyFrame(el, s, artUrl, scale = 1) {
+    const kind = s.frame || "none";
+    const bw0 = Number(s.borderWidth) || 0;
+    const bw = bw0 > 0 ? Math.max(1, Math.round(bw0 * scale)) : 0;
+    const on = kind !== "none" || bw > 0;
+    el.classList.toggle("framed", on);
+    el.dataset.frame = kind;
+    el.dataset.frameFit = s.frameFit === "window" ? "window" : "lyrics";
+    const st = el.style;
+    const op = Math.max(0, Math.min(1, s.frameOpacity ?? 0.7)) * 100;
+    el.classList.toggle("frame-dense", on && ["solid", "gradient", "art"].includes(kind) && op >= 50);
+    if (!on) return;
+    const c1 = col(s.frameColor, "#0b0e15");
+    const c2 = col(s.frameColor2, "#3a1d5c");
+    let bg = "none";
+    if (kind === "solid") bg = mix(c1, op);
+    else if (kind === "gradient") bg = `linear-gradient(135deg, ${mix(c1, op)}, ${mix(c2, op)})`;
+    else if (kind === "glass") bg = `linear-gradient(160deg, rgba(255,255,255,${(0.16 * op / 100).toFixed(3)}), rgba(255,255,255,${(0.03 * op / 100).toFixed(3)}) 60%), ${mix(c1, op * 0.6)}`;
+    else if (kind === "art") bg = mix(c1, op * 0.55);
+    st.setProperty("--f-bg", bg);
+    st.setProperty("--f-art", kind === "art" && artUrl ? `url("${artUrl}")` : "none");
+    st.setProperty("--f-art-op", kind === "art" && artUrl ? String(Math.max(0.15, op / 100)) : "0");
+    const bc = col(s.borderColor, "var(--accent)");
+    st.setProperty("--f-bw", `${bw}px`);
+    st.setProperty("--f-bs", s.borderStyle || "solid");
+    st.setProperty("--f-bc", bc);
+    st.setProperty("--f-r", `${Number(s.frameRadius ?? 14) * scale}px`);
+    st.setProperty("--f-pad", `${Number(s.framePadding ?? 14) * scale}px`);
+    const shadows = [];
+    if (s.borderGlow) shadows.push(`0 0 ${8 + bw * 3}px ${mix(bc, 75)}`, `inset 0 0 ${6 + bw * 2}px ${mix(bc, 35)}`);
+    if (s.frameShadow) shadows.push("0 10px 28px rgba(0,0,0,.45)");
+    if (kind === "glass") shadows.push("inset 0 1px 0 rgba(255,255,255,.18)");
+    st.setProperty("--f-shadow", shadows.join(", ") || "none");
+  }
+
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame };
 })();

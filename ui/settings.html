@@ -20,11 +20,11 @@
     <symbol id="i-stage" viewBox="0 0 20 20"><path d="M6 4h8M3 8.5h14M5 13h10M7 17h6"/></symbol>
     <symbol id="i-mini" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="2.5"/><rect x="4.5" y="7" width="6" height="6" rx="1"/></symbol>
     <symbol id="i-latin" viewBox="0 0 20 20"><path d="M3 15 6.5 5 10 15M4.3 11.5h4.4"/><path d="M12.5 9.2c.5-.8 1.3-1.2 2.3-1.2 1.4 0 2.2.8 2.2 2.2V15m0-3.2c-.6-.5-1.4-.7-2.2-.7-1.4 0-2.4.8-2.4 2s.9 2 2.1 2c1.1 0 2-.5 2.5-1.4"/></symbol>
+    <symbol id="i-theme" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="3.5"/><rect x="5.5" y="7" width="9" height="6" rx="1.5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
     <symbol id="i-x" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></symbol>
   </svg>
 
-  <div class="backdrop" id="backdrop" aria-hidden="true"></div>
 
   <div class="shell">
     <!-- navigation -->
@@ -36,6 +36,7 @@
       </label>
       <div class="navlist" role="tablist">
         <button role="tab" data-tab="look" aria-selected="true"><svg class="ic"><use href="#i-look"/></svg>Look</button>
+        <button role="tab" data-tab="theme"><svg class="ic"><use href="#i-theme"/></svg>Theme</button>
         <button role="tab" data-tab="lyrics"><svg class="ic"><use href="#i-lyrics"/></svg>Lyrics</button>
         <button role="tab" data-tab="window"><svg class="ic"><use href="#i-window"/></svg>Window</button>
         <button role="tab" data-tab="keys"><svg class="ic"><use href="#i-keys"/></svg>Shortcuts</button>
@@ -144,10 +145,114 @@
             <div class="lbl">Show next line</div>
             <input type="checkbox" class="switch" data-key="showNext">
           </label>
-          <label class="row" data-key-row="backdrop">
-            <div class="lbl">Solid background<small>A dark box behind the lyrics, for busy wallpapers.</small></div>
-            <input type="checkbox" class="switch" data-key="backdrop">
+        </div>
+      </section>
+
+      <!-- THEME -->
+      <section class="page" data-panel="theme" hidden>
+        <h1>Theme</h1>
+
+
+        <h2>Starting points</h2>
+        <div class="card">
+          <div class="row stack">
+            <div class="lbl">Pick one, then change anything below<small>Your changes apply right away. Save the result under Look, Saved looks.</small></div>
+            <div class="themes" id="themes"></div>
+          </div>
+        </div>
+
+        <h2>Background</h2>
+        <div class="card">
+          <div class="row" data-key-row="frame">
+            <div class="lbl">Style</div>
+            <div class="seg" data-key="frame"><button value="none">None</button><button value="solid">Solid</button><button value="gradient">Gradient</button><button value="glass">Glass</button><button value="art">Album art</button></div>
+          </div>
+          <div class="row" data-key-row="frameColor" data-show-if="frame!=none">
+            <div class="lbl">Color<small data-show-if="frame=art">Tints the blurred cover.</small></div>
+            <div class="swatches" data-key="frameColor">
+              <button value="#0b0e15" style="--c:#0b0e15" aria-label="Night"></button>
+              <button value="#1d2433" style="--c:#1d2433" aria-label="Slate"></button>
+              <button value="#2a1440" style="--c:#2a1440" aria-label="Plum"></button>
+              <button value="#0f3b3a" style="--c:#0f3b3a" aria-label="Deep teal"></button>
+              <button value="#ffffff" style="--c:#ffffff" aria-label="White"></button>
+              <button value="accent" style="--c:var(--art-accent, #6cffd4)" aria-label="Accent color" title="Accent color"></button>
+              <input type="color" data-key="frameColor" aria-label="Custom color">
+            </div>
+          </div>
+          <div class="row" data-key-row="frameColor2" data-show-if="frame=gradient">
+            <div class="lbl">Second color</div>
+            <div class="swatches" data-key="frameColor2">
+              <button value="#3a1d5c" style="--c:#3a1d5c" aria-label="Violet"></button>
+              <button value="#ff5f6d" style="--c:#ff5f6d" aria-label="Coral"></button>
+              <button value="#ffc371" style="--c:#ffc371" aria-label="Amber"></button>
+              <button value="#1b6b8f" style="--c:#1b6b8f" aria-label="Ocean"></button>
+              <button value="accent" style="--c:var(--art-accent, #6cffd4)" aria-label="Accent color" title="Accent color"></button>
+              <input type="color" data-key="frameColor2" aria-label="Custom second color">
+            </div>
+          </div>
+          <label class="row" data-key-row="frameOpacity" data-show-if="frame!=none">
+            <div class="lbl">Opacity<small>Lower lets the desktop show through.</small></div>
+            <div class="slider"><input type="range" data-key="frameOpacity" min="0.1" max="1" step="0.05"><output data-for="frameOpacity" data-fmt="pct"></output></div>
           </label>
+          <div class="row" data-key-row="frameFit">
+            <div class="lbl">Covers<small>Around the lyrics grows and shrinks with each line.</small></div>
+            <div class="seg" data-key="frameFit"><button value="lyrics">Around the lyrics</button><button value="window">Whole window</button></div>
+          </div>
+          <label class="row" data-key-row="frameRadius">
+            <div class="lbl">Corner roundness</div>
+            <div class="slider"><input type="range" data-key="frameRadius" min="0" max="40" step="1"><output data-for="frameRadius" data-fmt="px"></output></div>
+          </label>
+          <label class="row" data-key-row="framePadding">
+            <div class="lbl">Inner space</div>
+            <div class="slider"><input type="range" data-key="framePadding" min="0" max="40" step="1"><output data-for="framePadding" data-fmt="px"></output></div>
+          </label>
+          <label class="row" data-key-row="frameShadow">
+            <div class="lbl">Drop shadow</div>
+            <input type="checkbox" class="switch" data-key="frameShadow">
+          </label>
+        </div>
+
+        <h2>Border</h2>
+        <div class="card">
+          <label class="row" data-key-row="borderWidth">
+            <div class="lbl">Thickness<small>0 means no border.</small></div>
+            <div class="slider"><input type="range" data-key="borderWidth" min="0" max="8" step="1"><output data-for="borderWidth" data-fmt="px"></output></div>
+          </label>
+          <div class="row" data-key-row="borderColor" data-show-if="borderWidth!=0">
+            <div class="lbl">Color</div>
+            <div class="swatches" data-key="borderColor">
+              <button value="accent" style="--c:var(--art-accent, #6cffd4)" aria-label="Accent color" title="Accent color (follows the album art)"></button>
+              <button value="#ffffff" style="--c:#ffffff" aria-label="White"></button>
+              <button value="#ff4fd8" style="--c:#ff4fd8" aria-label="Magenta"></button>
+              <button value="#4fc3ff" style="--c:#4fc3ff" aria-label="Sky"></button>
+              <button value="#ffd166" style="--c:#ffd166" aria-label="Gold"></button>
+              <input type="color" data-key="borderColor" aria-label="Custom border color">
+            </div>
+          </div>
+          <div class="row" data-key-row="borderStyle" data-show-if="borderWidth!=0">
+            <div class="lbl">Line</div>
+            <div class="seg" data-key="borderStyle"><button value="solid">Solid</button><button value="dashed">Dashed</button><button value="dotted">Dotted</button><button value="double">Double</button></div>
+          </div>
+          <label class="row" data-key-row="borderGlow" data-show-if="borderWidth!=0">
+            <div class="lbl">Neon glow</div>
+            <input type="checkbox" class="switch" data-key="borderGlow">
+          </label>
+        </div>
+
+        <h2>Share</h2>
+        <div class="card">
+          <div class="row">
+            <div class="lbl">Share a look<small>Copy the current look as text, or paste one someone sent you.</small></div>
+            <div class="btns"><button class="btn" id="look-export">Copy look</button><button class="btn" id="look-import">Paste look</button></div>
+          </div>
+        </div>
+
+        <h2>This window</h2>
+        <div class="card">
+          <div class="row" data-key-row="uiTheme">
+            <div class="lbl">Settings colors<small>System follows your Windows light or dark mode.</small></div>
+            <div class="seg" data-key="uiTheme"><button value="system">System</button><button value="light">Light</button><button value="dark">Dark</button></div>
+          </div>
         </div>
       </section>
 
@@ -298,15 +403,16 @@
 
     <!-- live preview -->
     <aside class="side" aria-label="Preview">
+      <div class="backdrop" id="backdrop" aria-hidden="true"></div>
       <div class="preview">
         <div class="desk" id="desk">
-          <div class="win" id="pv-win" data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
-            <div class="pv-classic lyr" id="pv-box">
+          <div class="win frame-fill" id="pv-win" data-align="center" data-valign="bottom" data-font="bahnschrift" data-layout="classic">
+            <div class="pv-classic lyr frame-hug" id="pv-box">
               <div class="line cur" id="pv-cur"><div class="text"></div><div class="roman"></div><div class="trans"></div></div>
               <div class="line next" id="pv-next"><div class="text"></div></div>
               <div class="gap" id="pv-gap" hidden><i></i></div>
             </div>
-            <div class="pv-stage lyr" id="pv-stage"><div id="pv-col"></div></div>
+            <div class="pv-stage lyr frame-hug" id="pv-stage"><div id="pv-col"></div></div>
           </div>
           <span class="pv-tag" id="pv-tag">Sample lyrics</span>
         </div>
@@ -320,6 +426,17 @@
         </div>
       </div>
     </aside>
+  </div>
+
+  <div class="guide" id="share" hidden role="dialog" aria-modal="true" aria-labelledby="share-title">
+    <form class="guide-card" id="share-form">
+      <h3 id="share-title">Paste a look</h3>
+      <p id="share-help">Paste the text someone shared with you.</p>
+      <input id="share-name" maxlength="28" placeholder="Name this look" aria-label="Name for the look">
+      <textarea id="share-text" rows="7" spellcheck="false" aria-label="Look as text"></textarea>
+      <p class="share-err" id="share-err" role="alert"></p>
+      <div class="guide-actions"><button type="button" class="btn" id="share-close">Close</button><button type="submit" class="btn accent" id="share-go">Add look</button></div>
+    </form>
   </div>
 
   <div class="guide" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-title">

@@ -173,6 +173,12 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
         (old, g.clone())
     };
 
+    if old.ui_theme != new.ui_theme {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.set_theme(ui_theme(&new.ui_theme));
+        }
+    }
+
     if let Some(win) = app.get_webview_window("main") {
         if old.mini_mode != new.mini_mode {
             // remember the size of the mode we are leaving, then restore the other one
@@ -269,47 +275,24 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
         let _ = w.set_focus();
         return Ok(());
     }
-    let mut builder = tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+    let theme = ui_theme(&app.state::<Arc<Shared>>().settings.lock().unwrap().ui_theme);
+    tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
         .title("Liriko Settings")
         .inner_size(1080.0, 740.0)
         .min_inner_size(720.0, 560.0)
         .resizable(true)
-        .theme(None) // title bar follows the Windows light/dark setting
-        .center();
-    if is_windows_11() {
-        // Mica: the translucent Windows 11 material behind the whole window
-        builder = builder
-            .transparent(true)
-            .effects(tauri::window::EffectsBuilder::new().effect(tauri::window::Effect::Mica).build());
-    }
-    builder.build()?;
+        .theme(theme)
+        .center()
+        .build()?;
     Ok(())
 }
 
-/// Windows 11 = build 22000 or newer (Mica needs it). Read once from `ver`.
-fn is_windows_11() -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::sync::OnceLock;
-        static WIN11: OnceLock<bool> = OnceLock::new();
-        *WIN11.get_or_init(|| {
-            let out = std::process::Command::new("cmd")
-                .args(["/c", "ver"])
-                .creation_flags(0x0800_0000)
-                .output();
-            let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
-            // "Microsoft Windows [Version 10.0.22631.4460]"
-            text.split(|c: char| !c.is_ascii_digit() && c != '.')
-                .find(|s| s.starts_with("10.0."))
-                .and_then(|v| v.split('.').nth(2))
-                .and_then(|b| b.parse::<u32>().ok())
-                .map_or(false, |b| b >= 22000)
-        })
-    }
-    #[cfg(not(windows))]
-    {
-        false
+/// Title bar theme for the settings window: None follows Windows.
+fn ui_theme(v: &str) -> Option<tauri::Theme> {
+    match v {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
     }
 }
 
@@ -352,6 +335,8 @@ fn get_snapshot(sh: State<'_, Arc<Shared>>) -> serde_json::Value {
 pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Value) -> Result<(), String> {
     let cur = sh.settings.lock().unwrap().clone();
     let mut v = serde_json::to_value(&cur).map_err(|e| e.to_string())?;
+    let mut patch = patch.clone();
+    state::migrate_look(&mut patch);
     if let (Some(obj), Some(p)) = (v.as_object_mut(), patch.as_object()) {
         for (k, val) in p {
             if k != "moveMode" {
@@ -366,6 +351,22 @@ pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Val
     }
     next.outline = next.outline.clamp(0.0, 3.0);
     next.stage_lines = next.stage_lines.clamp(3, 9);
+    next.frame_opacity = next.frame_opacity.clamp(0.0, 1.0);
+    next.frame_radius = next.frame_radius.clamp(0.0, 48.0);
+    next.frame_padding = next.frame_padding.clamp(0.0, 48.0);
+    next.border_width = next.border_width.clamp(0.0, 8.0);
+    if !matches!(next.frame.as_str(), "none" | "solid" | "gradient" | "glass" | "art") {
+        next.frame = "none".into();
+    }
+    if !matches!(next.ui_theme.as_str(), "system" | "light" | "dark") {
+        next.ui_theme = "system".into();
+    }
+    if !matches!(next.frame_fit.as_str(), "lyrics" | "window") {
+        next.frame_fit = "lyrics".into();
+    }
+    if !matches!(next.border_style.as_str(), "solid" | "dashed" | "dotted" | "double") {
+        next.border_style = "solid".into();
+    }
     next.idle_hide_secs = next.idle_hide_secs.min(3600);
     if !matches!(next.layout.as_str(), "classic" | "stage") {
         next.layout = cur.layout.clone();
@@ -483,10 +484,10 @@ fn settings_defaults() -> serde_json::Value {
     serde_json::to_value(Settings::default()).unwrap_or_default()
 }
 
-/// Window chrome info for the settings page (Mica on Windows 11).
+/// Window chrome info for the settings page (kept for older pages; Mica removed).
 #[tauri::command]
 fn window_info() -> serde_json::Value {
-    serde_json::json!({ "mica": is_windows_11() })
+    serde_json::json!({ "mica": false })
 }
 
 /// Version and release channel ("stable", "beta", "dev", or "local" for your own builds).

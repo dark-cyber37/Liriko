@@ -141,8 +141,26 @@ html, body {
 .interactive #card { opacity: 1; }
 .interactive #stage { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
 
+/* ---------- theme frame on the overlay (ids need their own rules) ---------- */
+.framed[data-frame-fit="window"] #stage {
+  margin: 6px; height: calc(100% - 12px);
+  padding: var(--f-pad);
+  border-radius: var(--f-r);
+}
+.framed[data-frame-fit="lyrics"] #card,
+.mini.framed[data-frame-fit="lyrics"] #card {
+  background: var(--f-bg);
+  border: var(--f-bw) var(--f-bs) var(--f-bc);
+  border-radius: var(--f-r);
+  padding: calc(var(--f-pad) * .55) var(--f-pad);
+}
+/* nothing on screen: no empty box either */
+.framed.blank:not(.move):not(.mini) { --f-bg: transparent !important; --f-bw: 0px !important; --f-shadow: none !important; --f-art-op: 0 !important; }
+.mini.framed[data-frame-fit="window"] #card { background: none; border: 0; }
+.framed[data-frame-fit="lyrics"] #stage { padding: 14px 20px; }
+
 /* ---------- unlocked: show the frame so it can be dragged ---------- */
-.move #stage {
+.move #stage, .move.framed[data-frame-fit] #stage {
   background:
     repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 10px, transparent 10px 20px),
     rgba(12, 14, 20, .55);
