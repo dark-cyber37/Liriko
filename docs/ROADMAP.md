@@ -8,26 +8,48 @@
 **0.2.0** (stable): floating synced lyrics on Windows, karaoke stage + word fill, mini player,
 romanization/translation with Latin-first and an offline fallback, lyrics search, saved looks,
 editable shortcuts, tap sync, release channels.
+**0.3 in progress** (dev): flat Windows 11 settings with light/dark choice, Theme tab (custom background and border, starter themes, share looks).
+
+## Goal
+
+Liriko becomes a **public app**: anyone can find it, install it without warnings, and trust it.
+Work goes from the easiest feature to the hardest inside each release, and every release ends with a bug sweep.
 
 ## Milestones at a glance
 
-| Version | Theme | Features |
+| Version | Focus | Features (easy → hard) |
 |---|---|---|
-| **0.3** | Polish and sharing | Syllable-based fill · Auto-update · Discord status · Local lyrics server (OBS overlay + second screen) |
-| **0.4** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
-| **0.5** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings on hover |
-| **0.6** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
-| any time | Platforms and community | macOS release builds · Linux version · Theme gallery |
+| **0.3** | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Auto-update |
+| **0.4** | Everyday use | Taskbar ticker · Lyrics library · Listening stats · App translations |
+| **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
+| **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
+| **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
+| **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
+| **1.0** | Public launch | Opt-in unofficial sources · Microsoft Store · winget · privacy page · website + demo |
+| any time | Platforms | macOS release builds · Linux version |
 
 Shared building blocks are built once and reused:
-- **Local lyrics server** (0.3) → OBS overlay, second screen, later a phone remote.
-- **Lyrics editor** (0.4) → LRCLib sharing, reviewing AI results in 0.6.
-- **Japanese dictionary** (0.5) → furigana, kanji romaji offline, word meanings.
-- **Audio capture + model manager** (0.6) → auto-fix timing, AI alignment, transcription.
+- **Lyrics library** (0.4) → listening stats, quote images, learn mode.
+- **Local lyrics server** (0.5) → OBS overlay, second screen, later a phone remote.
+- **Lyrics editor** (0.6) → LRCLib sharing, reviewing AI results in 0.8.
+- **Japanese dictionary** (0.7) → furigana, kanji romaji offline, word meanings, learn mode.
+- **Audio capture + model manager** (0.8) → auto-fix timing, AI alignment, transcription.
+
+## Bug sweep (end of every release)
+
+- [ ] Tests pass in CI (Rust + renderer).
+- [ ] Clean install and upgrade on Windows 10 and Windows 11.
+- [ ] Two monitors with different scaling, monitor unplugged while running.
+- [ ] Fullscreen game/video, sleep and resume, no internet, VPN.
+- [ ] Odd songs: no lyrics, instrumental, very long titles, mixed scripts, radio/podcast.
+- [ ] Players: Spotify, browser (YouTube Music), Apple Music, foobar2000/MusicBee.
+- [ ] CPU and memory after 2 hours; no growth.
+- [ ] Settings from the previous version load correctly.
+- [ ] Beta for at least a few days, then stable.
 
 ---
 
-## 0.3 — Polish and sharing
+## 0.3 — Polish
 
 ### Syllable-based word fill · S
 When a song has no real word timings, words are spread over the line by letter count.
@@ -35,16 +57,56 @@ Spread them by **syllables** instead: kana mora, pinyin syllables, Hangul blocks
 - Where: `ui/lyrics-render.js` (`tokensFor`), syllable counters per script.
 - Win: noticeably closer karaoke fill for most songs, no downloads.
 
+### Low-power mode · S
+Less work when it isn't needed.
+- Pause rendering while hidden, paused or idle; lower frame rate on battery (60 → 30 fps), skip word-fill animation when unplugged if the user wants.
+- Setting: Auto (on battery) / Always / Off.
+
+### Discord status · S–M
+Show "Listening: Song — Artist" and, optionally, the current lyric line in Discord.
+- How: Discord Rich Presence over local IPC (`discord-rich-presence` crate); throttle updates (~15 s).
+- Settings: off / song only / song + lyric line.
+
+### Tests in CI + crash log · M
+- Rust unit tests already cover romanization; add LRC parsing, candidate ranking, settings migration.
+- Renderer tests (`lyrics-render.js`) with Node: token timing, gap detection, stage scrolling.
+- Crash log: panics and JS errors written to a local file; **"Copy crash report"** button in Settings. Nothing is sent automatically.
+
 ### Auto-update · M
 Liriko updates itself, following its channel (stable / beta / dev).
 - How: Tauri updater plugin; release workflow signs the installer and publishes `latest.json` per channel.
 - Needs: an update signing key (kept in GitHub secrets), a "Check for updates" row in Settings.
 - Risk: dev builds update often; make "ask before installing" the default.
 
-### Discord status · S–M
-Show "Listening: Song — Artist" and, optionally, the current lyric line in Discord.
-- How: Discord Rich Presence over local IPC (`discord-rich-presence` crate); throttle updates (~15 s).
-- Settings: off / song only / song + lyric line.
+---
+
+## 0.4 — Everyday use
+
+### Taskbar ticker · M
+A slim one-line bar docked just above the taskbar (or at the top of the screen): the current line scrolls through, word fill included.
+- A third layout next to Classic and Karaoke stage, with its own size and position memory.
+- Later: Windows widget board card, if the widget API allows it for unpackaged apps.
+
+### Lyrics library · M
+Liriko remembers what played.
+- History of songs with their lyrics (from the cache), searchable by title, artist or a line.
+- ★ Favorite lines (shortcut or Ctrl-hover toolbar), list in a Library window.
+- **Quote image:** turn a favorite line into a shareable picture using the cover and the current look.
+- Stored locally (SQLite); export/import; clear history in Settings.
+
+### Listening stats · M
+"Wrapped"-style recap from the library: top songs, artists, languages, hours, longest streak.
+- Weekly and yearly view; export as an image.
+- Depends on: lyrics library. Local only.
+
+### App translations · M
+Liriko's own interface in more languages: Bahasa Indonesia, Japanese first, then community-contributed.
+- Strings moved to JSON files per language; Rust (tray, messages) and the web UI share them.
+- Language follows Windows, with a choice in Settings.
+
+---
+
+## 0.5 — Sharing
 
 ### Local lyrics server: OBS overlay + second screen · M
 A small HTTP + WebSocket server on `127.0.0.1` (LAN optional) that serves the same renderer.
@@ -53,9 +115,15 @@ A small HTTP + WebSocket server on `127.0.0.1` (LAN optional) that serves the sa
 - How: `axum` or `tiny_http` + WebSocket pushing the same `track` / `lyrics` events; reuse `ui/lyrics-render.js`.
 - Safety: LAN access is off by default and protected by a short PIN.
 
+### Theme gallery · M
+Browse and install looks other people made, right in Settings.
+- Builds on **Copy look / Paste look** (0.3): a look is already a small JSON text.
+- Gallery = a public GitHub repo of looks with preview images; Settings downloads the index and installs with one click.
+- Submissions by pull request, reviewed before listing. Looks hold settings only, never scripts.
+
 ---
 
-## 0.4 — Lyrics craft
+## 0.6 — Lyrics craft
 
 ### Built-in lyrics editor · L
 A window to fix lyrics yourself: play along and tap lines in, drag line/word timings on a timeline, edit text.
@@ -76,7 +144,7 @@ Optional sign-in with Spotify for the exact track ID, duration and position.
 
 ---
 
-## 0.5 — Language
+## 0.7 — Language
 
 ### Japanese dictionary (shared) · M
 Bundle a morphological analyzer (e.g. `lindera` with IPADIC/UniDic, ~20–50 MB, optional download).
@@ -91,9 +159,16 @@ Hold Ctrl and hover a word: reading, romanization and an English meaning.
 - Japanese via JMdict (with the dictionary above), Chinese via CC-CEDICT, Korean via a word list; Google as fallback.
 - Word splitting for Chinese/Japanese needs the analyzer; space-separated languages are easy.
 
+### Learn mode · L
+Learn the language of the songs you listen to.
+- Save a word or line while it plays (Ctrl-hover → Save); keeps reading, meaning, the line and the song.
+- Flashcards with spaced repetition; review in a small window, optionally while the song plays.
+- Highlights saved words when they come back in other songs.
+- Depends on: lyrics library, word meanings / Japanese dictionary.
+
 ---
 
-## 0.6 — Audio + AI (all local, optional download)
+## 0.8 — Audio + AI (all local, optional download)
 
 ### Audio capture + model manager (shared) · M
 - Record what Windows plays with WASAPI loopback (`cpal` / `wasapi` crates); nothing leaves the PC.
@@ -113,7 +188,31 @@ When no source has lyrics: transcribe the vocals locally (Whisper-family model, 
 
 ---
 
-## Platforms and community
+## 1.0 — Public launch
+
+### Opt-in unofficial sources · S
+Musixmatch (desktop token) and Google Translate are not public APIs and can break or be blocked.
+- Public builds start with LRCLib + offline romanization only.
+- Settings switch per source, marked "Unofficial, may stop working".
+- Add official translation choices: DeepL Free with the user's own key; later a local model (0.8 model manager).
+
+### Microsoft Store · M
+- Package as MSIX; the Store signs it, so Windows shows no "unknown publisher" warning. Publisher name: **dark-cyber37**.
+- Store handles updates; the Store build turns off the built-in updater.
+- GitHub releases stay for beta/dev channels.
+
+### winget · S
+Submit the GitHub installer to `winget-pkgs` (`winget install Liriko`), updated by the release workflow.
+
+### Privacy page · S
+Plain list of what leaves the PC: song title/artist to lyrics sources, lines to translation (when on), nothing else. Linked from Settings and the Store listing.
+
+### Website + demo · M
+Landing page (GitHub Pages): demo video, screenshots of looks, download buttons for Store / winget / GitHub.
+
+---
+
+## Platforms (any time)
 
 ### macOS release builds · M
 The code already supports macOS (Spotify and Music). Missing: reliable builds and trust.
@@ -125,12 +224,9 @@ The code already supports macOS (Spotify and Music). Missing: reliable builds an
 - Transparent click-through windows depend on the compositor (works on most X11 and KDE; GNOME Wayland is limited).
 - Ship AppImage and .deb from the release workflow.
 
-### Theme gallery · L
-Looks become shareable files (JSON + optional CSS) with a preview, installable from a gallery page.
-- Safety: custom CSS only, no scripts; themes run in the same sandboxed overlay.
-- Later: submit themes through a GitHub repo, listed in Settings.
-
 ---
 
 ## Ideas parking lot
 Anything new goes here first, then into a milestone.
+- Phone remote (play/pause, offset, next match) via the local lyrics server.
+- Per-app looks (one look while gaming, another on the desktop).
