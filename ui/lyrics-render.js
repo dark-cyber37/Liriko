@@ -34,6 +34,59 @@
     return { text: line.text || "", sub: o.romanize ? line.roman || "" : "", words: line.words, latin: false };
   }
 
+  // ---------- syllable counting (for spreading the fill when there are no word timings) ----------
+  const SMALL_KANA = /[ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ]/;
+  const KANA = /[぀-ヿ]/;
+  const HAN = /[㐀-鿿豈-﫿]/;
+  const HANGUL = /[가-힯]/;
+  const LETTER = /\p{L}/u;
+  const VOWEL = /[aeiouyàáâãäåæèéêëìíîïòóôõöøùúûüýÿāēīōūǎěǐǒǔǖǘǚǜ]/i;
+
+  // Rough sung length of a piece of text, in syllables (mora for Japanese).
+  function sylCount(str, lang) {
+    const ja = lang === "ja" || KANA.test(str);
+    let n = 0;
+    let latin = "";
+    const flush = () => { if (latin) { n += latinSyl(latin, lang); latin = ""; } };
+    for (const ch of str) {
+      if (KANA.test(ch)) { flush(); n += SMALL_KANA.test(ch) ? 0 : 1; }        // っ and ー count: they are held
+      else if (HAN.test(ch)) { flush(); n += ja ? 1.7 : 1; }                  // kanji average ~1.7 mora
+      else if (HANGUL.test(ch)) { flush(); n += 1; }
+      else if (/[a-zÀ-ɏ]/i.test(ch)) latin += ch;
+      else if (/\d/.test(ch)) { flush(); n += 1; }
+      else if (/[аеёиоуыэюяіїєαεηιουωάέήίόύώ]/i.test(ch)) { flush(); n += 1; } // Cyrillic/Greek vowels
+      else if (/[\u0400-\u04ff\u0370-\u03ff]/.test(ch)) flush();             // their consonants: no beat
+      else if (LETTER.test(ch)) { flush(); n += 0.6; }                        // other scripts: per letter
+      else flush();
+    }
+    flush();
+    return n;
+  }
+
+  // Latin word: romaji counts every vowel (and syllabic n); other languages count vowel groups.
+  function latinSyl(w, lang) {
+    const s = w.toLowerCase();
+    if (lang === "ja") {
+      let n = 0;
+      for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (VOWEL.test(c) && c !== "y") n++;
+        else if (c === "n" && !VOWEL.test(s[i + 1] || "")) n++;               // ん
+        else if (c === s[i + 1] && !VOWEL.test(c) && c !== "n") n++;          // っ (kitte)
+      }
+      return Math.max(1, n);
+    }
+    const groups = s.match(/[aeiouyàáâãäåæèéêëìíîïòóôõöøùúûüýÿāēīōūǎěǐǒǔǖǘǚǜ]+/g) || [];
+    let n = groups.length;
+    if (n > 1 && /[^aeiouy]e$/.test(s) && !/le$/.test(s)) n--;                // silent final e (time, love)
+    return Math.max(1, n);
+  }
+
+  // Split text without spaces into sung units: small kana stay with the kana before them.
+  function units(text) {
+    return text.match(/.[ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ]*/gsu) || [];
+  }
+
   // Word tokens with start/end times. Real timings when present, otherwise spread over the line.
   function tokensFor(lyr, i, v) {
     const L = lyr.lines;
@@ -46,13 +99,14 @@
     if (v.words && v.words.length) {
       toks = v.words.map((w) => ({ text: w.text, t: w.t }));
     } else {
-      const parts = /\s/.test(text.trim()) ? text.match(/\S+\s*/g) : Array.from(text);
-      const total = parts.reduce((n, p) => n + p.trim().length, 0) || 1;
-      const span = Math.max(0.6, Math.min(nextT - line.t - 0.25, total * 0.18));
+      const parts = /\s/.test(text.trim()) ? text.match(/\S+\s*/g) : units(text);
+      const weights = parts.map((p) => sylCount(p, lyr.lang));
+      const total = weights.reduce((n, w) => n + w, 0) || 1;
+      const span = Math.max(0.6, Math.min(nextT - line.t - 0.25, total * 0.26));
       let acc = 0;
-      toks = parts.map((p) => {
+      toks = parts.map((p, k) => {
         const t = line.t + (span * acc) / total;
-        acc += p.trim().length;
+        acc += weights[k];
         return { text: p, t };
       });
       toks.push({ text: "", t: line.t + span }); // end marker
@@ -87,8 +141,8 @@
   // Rough end of a sung line, to spot long instrumental breaks.
   function lineEnd(line) {
     if (line.words && line.words.length) return line.words[line.words.length - 1].t + 0.8;
-    const n = (line.text || "").length;
-    return line.t + Math.max(1.5, Math.min(6, n * 0.09 + 0.8));
+    const n = sylCount(line.text || "");
+    return line.t + Math.max(1.5, Math.min(6, n * 0.26 + 0.8));
   }
 
   // Break info: { p: 0..1, left: seconds } when we are inside a long gap, else null.
@@ -359,5 +413,5 @@
     st.setProperty("--f-shadow", shadows.join(", ") || "none");
   }
 
-  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame };
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame, sylCount };
 })();
