@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Idea or feature request
+    url: https://github.com/dark-cyber37/Liriko/blob/dev/docs/ROADMAP.md
+    about: Check the roadmap first; then open a blank issue with your idea.

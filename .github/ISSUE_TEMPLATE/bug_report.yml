@@ -1,0 +1,62 @@
+name: Bug report
+description: Something doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping! The more exact the steps, the faster it gets fixed.
+  - type: input
+    id: version
+    attributes:
+      label: Liriko version
+      description: Settings → bottom of the sidebar (for example 0.3.0-beta.1, Dev build #57).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Lyrics not found / wrong lyrics
+        - Timing
+        - Romanization / translation
+        - Look / Theme
+        - Window position, monitors, fullscreen
+        - Settings window
+        - Discord status
+        - Battery saver
+        - Crash / freezes
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: The romaji under the second line was missing; I expected "kimi no koe".
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Play "Song" by "Artist" in Spotify
+        2. Open Settings → Theme, pick Glass
+        3. ...
+  - type: input
+    id: setup
+    attributes:
+      label: Windows version and music app
+      placeholder: Windows 11 24H2, Spotify, two monitors (150% + 100%)
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Settings → Window → Copy report, then paste here. Optional, but very helpful for crashes.
+      render: text
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots
+      description: Drag images here if it's about how something looks.
