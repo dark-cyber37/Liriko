@@ -5,6 +5,7 @@ mod contrast;
 mod enrich;
 mod hotkeys;
 mod hover;
+mod jadict;
 mod lyrics;
 mod musixmatch;
 mod playback;
@@ -526,6 +527,7 @@ fn main() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("cache"))?;
+            jadict::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
             let offsets = Shared::load_offsets(&data_dir);

@@ -41,6 +41,15 @@ pub fn has_kana(s: &str) -> bool {
 /// Best offline romanization for one line, or None when we can't do it well.
 pub fn romanize(line: &str, song_is_japanese: bool) -> Option<String> {
     let has_han = line.chars().any(is_han);
+    // Japanese line + offline dictionary: real kanji readings, word spacing, は = wa
+    if (has_kana(line) || (has_han && song_is_japanese)) && !line.chars().any(is_hangul) {
+        if let Some(r) = crate::jadict::romaji(line) {
+            let r = r.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !r.is_empty() && r != line.trim() {
+                return Some(r);
+            }
+        }
+    }
     let out = if line.chars().any(is_hangul) && !has_han && !has_kana(line) {
         util::romanize_hangul(line)
     } else if has_kana(line) && !has_han {
@@ -142,7 +151,7 @@ fn to_hiragana(c: char) -> char {
     }
 }
 
-fn kana_to_romaji(s: &str) -> String {
+pub(crate) fn kana_to_romaji(s: &str) -> String {
     let chars: Vec<char> = s.chars().map(to_hiragana).collect();
     let mut out = String::new();
     let mut sokuon = false; // small っ: double the next consonant

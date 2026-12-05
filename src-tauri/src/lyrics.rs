@@ -330,22 +330,79 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     if payload.lines.is_empty() || !(settings.romanize || settings.translate || settings.latin_first) {
         return;
     }
+    let need_roman = settings.romanize || settings.latin_first;
     let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
-    let Ok(e) = crate::enrich::run(&sh.http, &texts, &settings).await else { return };
+    let key = sh.current_track().filter(|t| t.id == track_id).map(|t| t.key);
+    let memo_path = key.as_ref().map(|k| sh.data_dir.join("cache").join(format!("{k}.enrich.json")));
+    let mut memos: Vec<crate::enrich::Memo> = memo_path
+        .as_ref()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    let sig = crate::enrich::signature(&texts);
+    let prior = memos.iter().find(|m| m.sig == sig).cloned();
 
-    let still_current = {
+    // Saved result first: shows instantly, no network.
+    if let Some(m) = &prior {
+        if !show_memo(&app, &sh, &track_id, idx, &mut payload, m, &settings) {
+            return;
+        }
+        // complete, or tried less than 5 minutes ago (don't hammer a rate-limited Google)
+        if m.complete(need_roman) || util::now_ms() - m.at_ms < 5 * 60 * 1000 {
+            return;
+        }
+    }
+
+    if prior.is_none() && need_roman {
+        let quick = crate::enrich::offline(&texts);
+        if quick.roman.iter().any(|r| r.is_some()) && !show_memo(&app, &sh, &track_id, idx, &mut payload, &quick, &settings) {
+            return;
+        }
+    }
+    let memo = crate::enrich::run(&sh.http, &texts, need_roman, prior.as_ref()).await;
+    if let Some(p) = &memo_path {
+        memos.retain(|m| m.sig != sig);
+        memos.insert(0, memo.clone());
+        memos.truncate(4);
+        if let Ok(s) = serde_json::to_string(&memos) {
+            let _ = std::fs::write(p, s);
+        }
+    }
+    show_memo(&app, &sh, &track_id, idx, &mut payload, &memo, &settings);
+}
+
+/// Put a memo's romanization/translation on the lines and show them, if this match is
+/// still on screen. Returns false when the song or match changed meanwhile.
+fn show_memo(
+    app: &AppHandle,
+    sh: &Shared,
+    track_id: &str,
+    idx: usize,
+    payload: &mut LyricsPayload,
+    m: &crate::enrich::Memo,
+    s: &crate::state::Settings,
+) -> bool {
+    let offset = {
         let cur = sh.lyrics.lock().unwrap();
-        cur.track_id == track_id && cur.candidate_index == idx
+        if cur.track_id != track_id || cur.candidate_index != idx {
+            return false;
+        }
+        cur.offset // keep any timing change made while we were fetching
     };
-    if !still_current {
-        return;
-    }
+    let lang = m.lang.clone().unwrap_or_default();
+    let want_trans = s.translate
+        && !lang.is_empty()
+        && lang != "en"
+        && !s.excluded_langs.iter().any(|e| e.eq_ignore_ascii_case(&lang));
+    let want_roman = s.romanize || s.latin_first;
     for (i, line) in payload.lines.iter_mut().enumerate() {
-        line.roman = e.roman.get(i).cloned().flatten();
-        line.trans = e.trans.get(i).cloned().flatten();
+        line.roman = if want_roman { m.roman.get(i).cloned().flatten() } else { None };
+        line.trans = if want_trans { m.trans.get(i).cloned().flatten() } else { None };
     }
-    payload.lang = e.lang;
-    emit_lyrics(&app, &sh, payload);
+    payload.lang = m.lang.clone();
+    payload.offset = offset;
+    emit_lyrics(app, sh, payload.clone());
+    true
 }
 
 /// Cycle to the next lyrics match for the current song ("wrong lyrics" button).
