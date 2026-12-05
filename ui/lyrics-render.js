@@ -63,10 +63,14 @@
     return n;
   }
 
+  // A word that can be Hepburn romaji (kimi, yurete, kitte, shinjitsu). English words
+  // in Japanese songs (little, longer) fail this and are counted the English way.
+  const ROMAJI = /^(?:(?:ky|gy|sh|ch|ny|hy|by|py|my|ry|ts|[kgsztdnhbpmyrwfj])?[aeiouāīūēō]|n|[kstpgcdbhfmrzj](?=[kstpgcdbhfmrzj]))+$/i;
+
   // Latin word: romaji counts every vowel (and syllabic n); other languages count vowel groups.
   function latinSyl(w, lang) {
     const s = w.toLowerCase();
-    if (lang === "ja") {
+    if (lang === "ja" && ROMAJI.test(s)) {
       let n = 0;
       for (let i = 0; i < s.length; i++) {
         const c = s[i];

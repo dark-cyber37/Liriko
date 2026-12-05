@@ -1,5 +1,9 @@
 // Liriko settings window (Fluent 2 style).
 const { invoke } = window.__TAURI__.core;
+
+// Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
+addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
 const DEFAULT_ACCENT = "#6cffd4";
@@ -100,6 +104,69 @@ function applyShowIf() {
 }
 const same = (a, b) => JSON.stringify(typeof a === "string" ? a.toLowerCase() : a) === JSON.stringify(typeof b === "string" ? b.toLowerCase() : b);
 
+// ---------- Japanese dictionary ----------
+let dictBusy = false;
+function showDict() {
+  if (dictBusy) return;
+  invoke("dict_status").then((d) => {
+    const note = $("#dict-note"), btn = $("#dict-btn");
+    const base = "Reads kanji offline, so Japanese romaji works without Google.";
+    btn.hidden = false;
+    btn.disabled = false;
+    btn.classList.remove("accent");
+    if (d.source === "built-in") { note.textContent = `${base} Built into this version.`; btn.hidden = true; }
+    else if (d.source === "downloaded") { note.textContent = `${base} Installed.`; btn.textContent = "Remove"; btn.dataset.act = "remove"; }
+    else if (d.source === "loading") { note.textContent = `${base} Loading…`; btn.hidden = true; setTimeout(showDict, 800); }
+    else { note.textContent = `${base} One-time download, about ${d.sizeMb} MB.`; btn.textContent = "Download"; btn.dataset.act = "download"; btn.classList.add("accent"); }
+  }).catch(() => {});
+}
+$("#dict-btn").addEventListener("click", async () => {
+  const btn = $("#dict-btn"), note = $("#dict-note");
+  if (btn.dataset.act === "remove") {
+    await invoke("dict_remove").catch((e) => { note.textContent = String(e); });
+    showDict();
+    return;
+  }
+  dictBusy = true;
+  btn.disabled = true;
+  btn.textContent = "Downloading…";
+  try {
+    await invoke("dict_download");
+    dictBusy = false;
+    showDict();
+  } catch (e) {
+    dictBusy = false;
+    showDict();
+    note.textContent = String(e);
+  }
+});
+listen("dict_progress", (e) => {
+  const { done, total } = e.payload || {};
+  if (total) $("#dict-btn").textContent = `Downloading ${Math.min(100, Math.round((done / total) * 100))}%`;
+});
+
+// ---------- crash report ----------
+$("#copy-report").addEventListener("click", async () => {
+  const btn = $("#copy-report");
+  try {
+    const text = await invoke("crash_report");
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "Copied";
+  } catch (_) {
+    btn.textContent = "Couldn't copy";
+  }
+  setTimeout(() => { btn.textContent = "Copy report"; }, 1500);
+});
+
+// ---------- battery saver status ----------
+function showPower() {
+  invoke("power_state").then((p) => {
+    const base = "Lower frame rate and less checking in the background.";
+    const now = p?.low ? "On now" : p?.battery ? "Off now (on battery)" : "Off now (plugged in)";
+    $("#power-note").textContent = `${base} ${now}.`;
+  }).catch(() => {});
+}
+
 // ---------- light / dark for this window ----------
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 function applyUiTheme() {
@@ -137,6 +204,8 @@ function fill(s) {
   renderHotkeys();
   applyPreviewStyle();
   showArt();
+  showPower();
+  showDict();
   if (!guideChecked) { guideChecked = true; if (!settings.onboarded) openGuide(); }
 }
 
@@ -620,6 +689,12 @@ function tick(now) {
     for (const el of $$(".lbl")) if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.textContent = el.firstChild.textContent.replace("Start with Windows", "Start at login");
   }
 
+  invoke("app_info").then((i) => {
+    if (i && i.discord === false) {
+      $$('[data-key="discord"] button').forEach((b) => { b.disabled = true; });
+      $("#discord-note").textContent = "Not available in this build yet.";
+    }
+  }).catch(() => {});
   invoke("app_info").then((i) => {
     const names = { stable: "Stable", beta: "Beta", dev: "Dev build", local: "Local build" };
     const el = $("#about");

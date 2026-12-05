@@ -68,7 +68,7 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
     let mut tick: u32 = 0;
     loop {
         tick = tick.wrapping_add(1);
-        std::thread::sleep(Duration::from_millis(40));
+        std::thread::sleep(Duration::from_millis(if sh.low_power() { 80 } else { 40 }));
         let Some(win) = app.get_webview_window("main") else { continue };
         let (move_mode, hover_hide, hide_fullscreen) = {
             let s = sh.settings.lock().unwrap();

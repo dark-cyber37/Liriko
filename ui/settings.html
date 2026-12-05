@@ -287,6 +287,10 @@
             <div class="lbl">Latin letters first<small>The romanized line big, the original small underneath. Turn Romanization off to hide the original.</small></div>
             <input type="checkbox" class="switch" data-key="latinFirst">
           </label>
+          <div class="row" id="dict-row">
+            <div class="lbl">Japanese dictionary<small id="dict-note">Reads kanji offline, so Japanese romaji works without Google.</small></div>
+            <div class="btns"><button class="btn" id="dict-btn" hidden></button></div>
+          </div>
           <label class="row" data-key-row="translate">
             <div class="lbl">English translation</div>
             <input type="checkbox" class="switch" data-key="translate">
@@ -382,6 +386,30 @@
           <div class="row">
             <div class="lbl">First-run guide</div>
             <button id="guide-again" class="btn">Show the guide</button>
+          </div>
+        </div>
+
+        <h2>Discord</h2>
+        <div class="card">
+          <div class="row" data-key-row="discord">
+            <div class="lbl">Show in my Discord status<small id="discord-note">“Listening to” your song while it plays. Needs the Discord app open.</small></div>
+            <div class="seg" data-key="discord"><button value="off">Off</button><button value="song">Song</button><button value="lyrics">Song + lyric line</button></div>
+          </div>
+        </div>
+
+        <h2>Help</h2>
+        <div class="card">
+          <div class="row">
+            <div class="lbl">Something went wrong?<small id="report-note">Copy a report of recent errors to paste into a bug report. It stays on your PC until you share it.</small></div>
+            <button class="btn" id="copy-report">Copy report</button>
+          </div>
+        </div>
+
+        <h2>Performance</h2>
+        <div class="card">
+          <div class="row" data-key-row="powerMode">
+            <div class="lbl">Battery saver<small id="power-note">Lower frame rate and less checking in the background.</small></div>
+            <div class="seg" data-key="powerMode"><button value="auto">On battery</button><button value="always">Always</button><button value="off">Off</button></div>
           </div>
         </div>
       </section>

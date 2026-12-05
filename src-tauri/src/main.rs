@@ -2,13 +2,16 @@
 
 #[cfg(windows)]
 mod contrast;
+mod discord;
 mod enrich;
 mod hotkeys;
 mod hover;
 mod jadict;
+mod log;
 mod lyrics;
 mod musixmatch;
 mod playback;
+mod power;
 mod screen;
 // "now playing" source: Windows media controls, or Spotify/Music on macOS
 #[cfg(windows)]
@@ -174,6 +177,9 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
         (old, g.clone())
     };
 
+    if old.power_mode != new.power_mode {
+        power::refresh(app, sh);
+    }
     if old.ui_theme != new.ui_theme {
         if let Some(w) = app.get_webview_window("settings") {
             let _ = w.set_theme(ui_theme(&new.ui_theme));
@@ -359,6 +365,12 @@ pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Val
     if !matches!(next.frame.as_str(), "none" | "solid" | "gradient" | "glass" | "art") {
         next.frame = "none".into();
     }
+    if !matches!(next.discord.as_str(), "off" | "song" | "lyrics") {
+        next.discord = "off".into();
+    }
+    if !matches!(next.power_mode.as_str(), "auto" | "always" | "off") {
+        next.power_mode = "auto".into();
+    }
     if !matches!(next.ui_theme.as_str(), "system" | "light" | "dark") {
         next.ui_theme = "system".into();
     }
@@ -480,6 +492,51 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
 }
 
 /// Factory defaults, so the settings window can offer "reset" per setting.
+/// JavaScript errors from the windows go into the same local log.
+#[tauri::command]
+fn log_error(window: tauri::WebviewWindow, message: String) {
+    let msg: String = message.chars().take(2000).collect();
+    log::write("JS", &format!("[{}] {msg}", window.label()));
+}
+
+#[tauri::command]
+fn crash_report() -> String {
+    log::report()
+}
+
+/// Japanese dictionary row in Settings.
+#[tauri::command]
+fn dict_status() -> serde_json::Value {
+    serde_json::json!({ "source": jadict::source(), "sizeMb": jadict::DICT_MB })
+}
+
+#[tauri::command]
+async fn dict_download(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<(), String> {
+    let http = sh.http.clone();
+    let mut last = 0u64;
+    jadict::download(&http, |done, total| {
+        // about every 2% is enough for a progress bar
+        if done - last > total / 50 || done >= total {
+            last = done;
+            let _ = app.emit("dict_progress", serde_json::json!({ "done": done, "total": total }));
+        }
+    })
+    .await?;
+    // songs already shown get the better romaji
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(())
+}
+
+#[tauri::command]
+fn dict_remove() -> Result<(), String> {
+    jadict::remove()
+}
+
+#[tauri::command]
+fn power_state(sh: State<'_, Arc<Shared>>) -> serde_json::Value {
+    serde_json::json!({ "low": sh.low_power(), "battery": power::on_battery() })
+}
+
 #[tauri::command]
 fn settings_defaults() -> serde_json::Value {
     serde_json::to_value(Settings::default()).unwrap_or_default()
@@ -498,6 +555,7 @@ fn app_info(app: AppHandle) -> serde_json::Value {
         "version": app.package_info().version.to_string(),
         "channel": option_env!("LIRIKO_CHANNEL").unwrap_or("local"),
         "build": option_env!("LIRIKO_BUILD").unwrap_or(""),
+        "discord": !discord::CLIENT_ID.is_empty(),
     })
 }
 
@@ -527,6 +585,7 @@ fn main() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("cache"))?;
+            log::init(&data_dir);
             jadict::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
@@ -549,6 +608,7 @@ fn main() {
                 last_move: Mutex::new(None),
                 search: Mutex::new(Vec::new()),
                 hotkey_ids: Mutex::new(Default::default()),
+                low_power: Default::default(),
                 http,
                 data_dir,
             });
@@ -613,6 +673,14 @@ fn main() {
                 let (a, s) = (handle.clone(), sh.clone());
                 std::thread::spawn(move || hover::run(a, s));
             }
+            {
+                let (a, s) = (handle.clone(), sh.clone());
+                std::thread::spawn(move || power::run(a, s));
+            }
+            {
+                let s = sh.clone();
+                std::thread::spawn(move || discord::run(s));
+            }
             #[cfg(windows)]
             {
                 let (a, s) = (handle.clone(), sh.clone());
@@ -649,6 +717,12 @@ fn main() {
             app_info,
             settings_defaults,
             window_info,
+            power_state,
+            dict_status,
+            log_error,
+            crash_report,
+            dict_download,
+            dict_remove,
             tap_sync,
             lock_window
         ])

@@ -80,5 +80,11 @@ pub fn set_art(app: &AppHandle, sh: &Shared, track_id: &str, url: String) {
 /// Poll interval: quick while playing, relaxed otherwise.
 pub fn poll_delay(sh: &Shared) -> Duration {
     let playing = sh.track.lock().unwrap().as_ref().map_or(false, |t| t.playing);
-    Duration::from_millis(if playing { 400 } else { 1500 })
+    let slow = sh.low_power();
+    Duration::from_millis(match (playing, slow) {
+        (true, false) => 400,
+        (true, true) => 800,
+        (false, false) => 1500,
+        (false, true) => 3000,
+    })
 }

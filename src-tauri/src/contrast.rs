@@ -84,7 +84,7 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
     let mut last: f64 = -1.0;
     let mut excluded = false;
     loop {
-        std::thread::sleep(Duration::from_millis(1200));
+        std::thread::sleep(Duration::from_millis(if sh.low_power() { 3000 } else { 1200 }));
         let Some(win) = app.get_webview_window("main") else { continue };
         let on = sh.settings.lock().unwrap().auto_contrast;
         if on != excluded {

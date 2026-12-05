@@ -627,3 +627,40 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
     let _ = app.emit("toast", "Lyrics picked and saved for this song");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lrc_lines_sorted_and_metadata_skipped() {
+        let l = parse_lrc("[ar:Someone]\n[00:12.50]second\n[00:01.00]first\nno tag here\n");
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].1, "first");
+        assert!((l[1].0 - 12.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lrc_repeated_time_tags() {
+        let l = parse_lrc("[00:05.00][01:05.00]chorus");
+        assert_eq!(l.len(), 2);
+        assert!((l[1].0 - 65.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn enhanced_lrc_word_timings() {
+        let l = parse_lrc("[00:10.00]<00:10.00>Hold <00:10.40>the <00:10.80>night");
+        let words = l[0].2.as_ref().expect("word timings");
+        assert_eq!(l[0].1, "Hold the night");
+        assert_eq!(words.len(), 3);
+        assert_eq!(words[1].text.trim(), "the");
+        assert!((words[2].t - 10.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn time_formats() {
+        assert_eq!(parse_time("01:02.5"), Some(62.5));
+        assert_eq!(parse_time("00:03:25"), Some(3.25));
+        assert_eq!(parse_time("ti:Title"), None);
+    }
+}

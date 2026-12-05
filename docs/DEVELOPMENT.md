@@ -13,6 +13,8 @@ Flow: work on `dev` → CI is green and you've tried it → merge `dev` into `ma
 
 ## Releases
 
+What the numbers mean and when to bump which: [VERSIONING.md](VERSIONING.md).
+
 One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) for three channels. macOS builds are switched off for now (GitHub's Mac runners kept failing); the macOS code stays in the app. To switch them back on, add this to the build matrix in `release.yml` and `ci.yml`, and set `PLATFORMS=windows,macos` for the notes:
 
 ```yaml

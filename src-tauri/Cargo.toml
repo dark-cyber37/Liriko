@@ -16,6 +16,11 @@ pinyin = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # Japanese morphological analysis: kanji readings offline (romaji without Google).
 lindera = "6"
+# Discord "Listening to ..." status (local IPC with the Discord app)
+discord-rich-presence = "1"
+# Japanese dictionary download: unzip + checksum
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
 
 [features]
 # Put the Japanese dictionary (IPADIC, ~15-20 MB) inside the app.
@@ -35,6 +40,7 @@ windows = { version = "0.58", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_WinRT",
+  "Win32_System_Power",
 ] }
 
 [profile.release]

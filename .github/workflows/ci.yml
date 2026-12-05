@@ -35,6 +35,13 @@ jobs:
         shell: bash
         run: for f in ui/*.js; do node --check "$f"; done
 
+      - name: Renderer tests
+        run: node --test tests/render.test.mjs
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
       - name: Build
         working-directory: src-tauri
         run: cargo build --locked

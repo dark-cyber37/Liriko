@@ -207,7 +207,8 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                         map_roman.extend(chunk.iter().cloned().zip(lines).map(|(k, v)| (k, v, true)));
                     }
                 }
-                Err(_) => {
+                Err(e) => {
+                    crate::log::write("GOOGLE", &format!("batch failed: {e}"));
                     all_ok = false;
                     break; // offline or rate-limited: don't keep hammering
                 }
@@ -255,7 +256,10 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                         answered = true;
                     }
                     Single::Empty => answered = true, // Google has none: asking again won't help
-                    Single::Blocked => blocked = true,
+                    Single::Blocked => {
+                        crate::log::write("GOOGLE", "line lookup refused (rate limit or offline)");
+                        blocked = true;
+                    }
                 }
             }
             if !answered {

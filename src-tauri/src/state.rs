@@ -69,6 +69,10 @@ pub struct Settings {
     pub hide_fullscreen: bool,
     /// Read the screen behind the lyrics and strengthen the outline on bright backgrounds.
     pub auto_contrast: bool,
+    /// Discord status: "off" | "song" (title + artist) | "lyrics" (title + current line).
+    pub discord: String,
+    /// Battery saver: "auto" (on battery) | "always" | "off".
+    pub power_mode: String,
     /// Settings window colors: "system" | "light" | "dark".
     pub ui_theme: String,
     /// Saved looks ("theme presets").
@@ -122,6 +126,8 @@ impl Default for Settings {
             latin_first: false,
             hide_fullscreen: true,
             auto_contrast: false,
+            discord: "off".into(),
+            power_mode: "auto".into(),
             ui_theme: "system".into(),
             presets: default_presets(),
             onboarded: false,
@@ -318,11 +324,17 @@ pub struct Shared {
     pub search: Mutex<Vec<Candidate>>,
     /// Registered global shortcut id -> action.
     pub hotkey_ids: Mutex<HashMap<u32, String>>,
+    /// Battery saver active right now (see power.rs).
+    pub low_power: std::sync::atomic::AtomicBool,
     pub http: reqwest::Client,
     pub data_dir: PathBuf,
 }
 
 impl Shared {
+    pub fn low_power(&self) -> bool {
+        self.low_power.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn load_settings(data_dir: &PathBuf) -> Settings {
         let mut s: Settings = std::fs::read_to_string(data_dir.join("settings.json"))
             .ok()
@@ -382,5 +394,29 @@ impl Shared {
 
     pub fn offset_for(&self, key: &str) -> f64 {
         self.offsets.lock().unwrap().get(key).copied().unwrap_or(0.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_backdrop_becomes_solid_frame() {
+        let mut v = serde_json::json!({ "backdrop": true, "fontScale": 1.2 });
+        migrate_look(&mut v);
+        assert_eq!(v["frame"], "solid");
+        assert!(v.get("backdrop").is_none());
+        let mut off = serde_json::json!({ "backdrop": false });
+        migrate_look(&mut off);
+        assert_eq!(off["frame"], "none");
+    }
+
+    #[test]
+    fn unknown_and_missing_settings_use_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"fontScale": 1.5, "someOldKey": 3}"#).unwrap();
+        assert_eq!(s.font_scale, 1.5);
+        assert_eq!(s.layout, Settings::default().layout);
+        assert_eq!(s.power_mode, "auto");
     }
 }

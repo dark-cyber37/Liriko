@@ -8,7 +8,9 @@
 **0.2.0** (stable): floating synced lyrics on Windows, karaoke stage + word fill, mini player,
 romanization/translation with Latin-first and an offline fallback, lyrics search, saved looks,
 editable shortcuts, tap sync, release channels.
-**0.3 in progress** (dev): flat Windows 11 settings with light/dark choice, Theme tab (custom background and border, starter themes, share looks).
+**0.3.0** (beta, then stable): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
+syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
+tests in CI and a local crash report.
 
 ## Goal
 
@@ -19,8 +21,8 @@ Work goes from the easiest feature to the hardest inside each release, and every
 
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
-| **0.3** | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Auto-update |
-| **0.4** | Everyday use | Taskbar ticker · Lyrics library · Listening stats · App translations |
+| **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
+| **0.4** | Everyday use | Auto-update · Taskbar ticker · Lyrics library · Listening stats · App translations |
 | **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
@@ -72,15 +74,15 @@ Show "Listening: Song — Artist" and, optionally, the current lyric line in Dis
 - Renderer tests (`lyrics-render.js`) with Node: token timing, gap detection, stage scrolling.
 - Crash log: panics and JS errors written to a local file; **"Copy crash report"** button in Settings. Nothing is sent automatically.
 
+---
+
+## 0.4 — Everyday use
+
 ### Auto-update · M
 Liriko updates itself, following its channel (stable / beta / dev).
 - How: Tauri updater plugin; release workflow signs the installer and publishes `latest.json` per channel.
 - Needs: an update signing key (kept in GitHub secrets), a "Check for updates" row in Settings.
 - Risk: dev builds update often; make "ask before installing" the default.
-
----
-
-## 0.4 — Everyday use
 
 ### Taskbar ticker · M
 A slim one-line bar docked just above the taskbar (or at the top of the screen): the current line scrolls through, word fill included.
@@ -146,7 +148,7 @@ Optional sign-in with Spotify for the exact track ID, duration and position.
 
 ## 0.7 — Language
 
-### Japanese dictionary (shared) · M
+### Japanese dictionary (shared) · M ✓ done in 0.3
 Bundle a morphological analyzer (e.g. `lindera` with IPADIC/UniDic, ~20–50 MB, optional download).
 - Gives kanji **readings offline**, so kanji lines get romaji even when Google fails.
 

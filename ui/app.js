@@ -1,5 +1,9 @@
 // Liriko overlay: draws lyrics from data pushed by the Rust side.
 const { invoke } = window.__TAURI__.core;
+
+// Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
+addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
 
@@ -196,10 +200,19 @@ function reportHitRect() {
   }
 }
 
-function tick() {
+// Frame loop. Full speed while lyrics move; 4 fps when nothing can change
+// (paused, idle, hidden, fullscreen app); 30 fps in battery saver.
+let lowPower = false;
+let lastFrame = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  const still = settings.paused || body.classList.contains("music-paused") || !hasContent ||
+    body.classList.contains("idle") || body.classList.contains("fullscreen");
+  const gap = still && !settings.moveMode && !interactive ? 250 : lowPower ? 33 : 0;
+  if (now - lastFrame < gap) return;
+  lastFrame = now;
   render();
   reportHitRect();
-  requestAnimationFrame(tick);
 }
 
 document.addEventListener("mousedown", (e) => {
@@ -252,6 +265,8 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
   await listen("fullscreen", (e) => body.classList.toggle("fullscreen", !!e.payload));
+  await listen("low_power", (e) => { lowPower = !!e.payload; body.classList.toggle("low-power", lowPower); });
+  invoke("power_state").then((p) => { lowPower = !!p?.low; body.classList.toggle("low-power", lowPower); }).catch(() => {});
   await listen("backdrop_luma", (e) => { luma = Number(e.payload); applyOutline(); });
   await listen("interactive", (e) => {
     interactive = !!e.payload;
