@@ -14,6 +14,10 @@ Sing along, read along, and understand songs in any language.</p>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/dark-cyber37/Liriko?color=8a8f98"></a>
 </p>
 
+> [!TIP]
+> **Liriko 0.3 beta is out:** custom themes, Discord status, battery saver and offline Japanese romaji.
+> [Download the beta](https://github.com/dark-cyber37/Liriko/releases/tag/v0.3.0-beta.2) · [Report a bug](https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml) (Settings → Window → **Copy report** helps a lot)
+
 <p align="center"><img alt="Japanese lyrics filling word by word, with romaji and an English translation underneath" src="assets/screenshots/hero.png"></p>
 
 ## Features
@@ -68,6 +72,15 @@ Lyrics belong to their respective owners.
 | **Stable** | [Latest release](../../releases/latest) | everyone |
 | **Beta** | pre-releases named `vX.Y.Z-beta.N` | trying new features early |
 | **Dev** | the [`dev-latest`](../../releases/tag/dev-latest) pre-release | testing; may break |
+
+## Spread the word
+
+Know someone who sings along to songs they can't read? Send them this:
+
+```text
+Liriko: floating synced lyrics for Windows, with karaoke fill, romaji and translation.
+https://github.com/dark-cyber37/Liriko
+```
 
 ## Contributing
 
