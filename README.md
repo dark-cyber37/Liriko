@@ -1,70 +1,78 @@
-# Liriko
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/liriko-logo-dark.svg">
+    <img alt="Liriko" src="assets/brand/liriko-logo-light.svg" width="360">
+  </picture>
+</p>
 
-Floating, click-through synced lyrics for the song you're playing, on **Windows**. (macOS support is in the code; ready-made Mac downloads come later.)
+<p align="center"><b>Synced lyrics that float over your desktop.</b><br>
+Sing along, read along, and understand songs in any language.</p>
 
-- Lyrics float over everything and never block your clicks. They fade when your mouse is over them.
-- Word-by-word karaoke fill, a scrolling karaoke stage, or a small mini player with the album cover.
-- Romanization and English translation, with an option to show **Latin letters first** for scripts you can't read.
-- Fix timing with one key (tap sync), pick other lyrics, or search for them yourself.
+<p align="center">
+  <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/dark-cyber37/Liriko?label=download&color=2ec4a6"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a7bd5">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/dark-cyber37/Liriko?color=8a8f98"></a>
+</p>
 
-## Download
+<p align="center"><img alt="Japanese lyrics filling word by word, with romaji and an English translation underneath" src="assets/screenshots/hero.png"></p>
 
-Get the latest version from **[Releases](../../releases/latest)**:
+## Features
 
-| System | File | First start |
+- **Always on top, never in the way.** Clicks pass straight through, and the lyrics fade while your mouse is over them.
+- **Karaoke fill.** Words light up as they are sung.
+- **Three layouts.** Current and next line, a scrolling karaoke stage, or a mini player with the album cover.
+- **Read any language.** Romanization and English translation under each line, or put the Latin letters first.
+- **Fix it in one key.** Nudge timing, tap along to sync, try another match, or search lyrics yourself.
+- **Make it yours.** Font, size, color, outline, position, and saved looks to switch between.
+
+| Karaoke stage | Mini player | Latin letters first |
 |---|---|---|
-| Windows 10/11 | `Liriko_x.y.z_x64-setup.exe` | Run the installer. If SmartScreen warns, choose *More info → Run anyway*. |
+| <img alt="Karaoke stage" src="assets/screenshots/stage.png"> | <img alt="Mini player" src="assets/screenshots/mini.png"> | <img alt="Romaji as the main line" src="assets/screenshots/latin.png"> |
 
-### Release channels
+## Get started
+
+1. Download `Liriko_x.y.z_x64-setup.exe` from **[the latest release](../../releases/latest)** and run it.
+   If Windows SmartScreen appears, choose *More info → Run anyway*.
+2. Play a song in Spotify, Apple Music, YouTube Music, or any app that shows in the Windows media controls.
+3. The lyrics appear. Open **Settings** from the tray icon to change how they look.
+
+## Controls
+
+- **Ctrl + hover** over the lyrics shows a toolbar: timing, text size, next match, layout.
+- **Unlock** (tray menu or Ctrl+Alt+U) to drag and resize. The window snaps to screen edges.
+
+| Keys | Action |
+|---|---|
+| Ctrl+Alt+L | Show or hide lyrics |
+| Ctrl+Alt+K | Switch to or from the karaoke stage |
+| Ctrl+Alt+M | Mini player |
+| Ctrl+Alt+U | Unlock or lock the window |
+| Ctrl+Alt+N | Next lyrics match |
+| Ctrl+Alt+T | Tap sync: press as a line starts |
+| Ctrl+Alt+← / → | Lyrics 0.25 s earlier / later |
+| Ctrl+Alt+0 | Reset timing for this song |
+| Ctrl+Alt+A | Change alignment |
+
+All shortcuts can be changed in Settings → Shortcuts.
+
+## Privacy
+
+Liriko sends the song title and artist to [LRCLib](https://lrclib.net) and Musixmatch to find lyrics, and the lyric lines to Google Translate for romanization and translation. Nothing else leaves your computer. Settings and the lyrics cache stay in `%APPDATA%\app.liriko\`.
+
+Lyrics belong to their respective owners.
+
+## Release channels
 
 | Channel | Where | For |
 |---|---|---|
 | **Stable** | [Latest release](../../releases/latest) | everyone |
 | **Beta** | pre-releases named `vX.Y.Z-beta.N` | trying new features early |
-| **Dev build** | the [`dev-latest`](../../releases/tag/dev-latest) pre-release, rebuilt on every change | testing; may break |
+| **Dev** | the [`dev-latest`](../../releases/tag/dev-latest) pre-release | testing; may break |
 
-Settings shows which channel and build you're running, at the bottom of the sidebar.
+## Contributing
 
-## What it can follow
-
-- **Windows:** anything that shows in the Windows media controls: Spotify, Apple Music, YouTube Music and other players, and browsers.
-- **macOS** (build it yourself for now): Spotify and Apple Music. The first time, macOS asks if Liriko may control them. Choose *OK*.
-
-## Use
-
-Liriko lives in the tray (Windows) or the menu bar (macOS). Everything is in that menu and in **Settings**.
-
-- **Ctrl + mouse over the lyrics** opens a small toolbar: timing, text size, next lyrics, layout.
-- **Unlock window** to drag and resize the lyrics. They snap to the screen edges.
-
-### Shortcuts
-
-Change them in Settings → Shortcuts. On macOS, Ctrl is Control and Alt is Option.
-
-| Keys | Action |
-|---|---|
-| Ctrl+Alt+L | Show or hide lyrics |
-| Ctrl+Alt+K | Classic or karaoke stage |
-| Ctrl+Alt+M | Mini player |
-| Ctrl+Alt+U | Unlock or lock the window |
-| Ctrl+Alt+N | Next lyrics match |
-| Ctrl+Alt+T | Tap sync: press right as a line starts |
-| Ctrl+Alt+← / → | Lyrics earlier / later by 0.25 s |
-| Ctrl+Alt+0 | Reset timing for this song |
-| Ctrl+Alt+A | Change alignment |
-
-## Where lyrics and translations come from
-
-Liriko looks up lyrics on [LRCLib](https://lrclib.net) first, then Musixmatch. Romanization and translation use Google Translate. Song titles are sent to these services; nothing else leaves your computer. Lyrics remain the property of their owners.
-
-Settings and the lyrics cache are stored locally:
-- Windows: `%APPDATA%\app.liriko\`
-- macOS: `~/Library/Application Support/app.liriko/`
-
-## Development
-
-Day-to-day work happens on the [`dev`](../../tree/dev) branch, which also has the developer docs. `main` only gets tested changes, and releases are built from it.
+Development happens on the [`dev`](../../tree/dev) branch, with setup notes and the [roadmap](../../blob/dev/docs/ROADMAP.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[MIT](LICENSE)
