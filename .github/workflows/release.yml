@@ -29,7 +29,7 @@ jobs:
       title: ${{ steps.v.outputs.title }}
       label: ${{ steps.v.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -78,8 +78,9 @@ jobs:
       # shown in Settings so you know which build is running
       LIRIKO_CHANNEL: ${{ needs.info.outputs.channel }}
       LIRIKO_BUILD: ${{ github.run_number }}
+      LIRIKO_TAG: ${{ needs.info.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -89,9 +90,9 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24  # LTS
 
       - name: Set app version
         shell: pwsh
@@ -100,13 +101,29 @@ jobs:
           $conf = "src-tauri/tauri.conf.json"
           (Get-Content $conf -Raw) -replace '"version": "[^"]+"', "`"version`": `"$v`"" | Set-Content $conf -NoNewline
 
+      # With the updater key in the repo secrets, the installer is signed for in-app updates
+      # (a .sig file next to it). Without it the build still works, just without the .sig.
       - name: Build
-        run: npx --yes @tauri-apps/cli@^2 build ${{ matrix.args }}
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          extra=()
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            extra=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          else
+            echo "::notice::No TAURI_SIGNING_PRIVATE_KEY secret: building without update signatures."
+          fi
+          npx --yes @tauri-apps/cli@^2 build ${{ matrix.args }} "${extra[@]}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: liriko-${{ matrix.os }}
-          path: ${{ matrix.files }}
+          path: |
+            ${{ matrix.files }}
+            ${{ matrix.files }}.sig
+          if-no-files-found: warn
 
   publish:
     needs: [info, build]
@@ -116,11 +133,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -149,7 +166,7 @@ jobs:
         if: needs.info.outputs.channel == 'dev'
         run: gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.info.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -160,4 +177,26 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             dist/*.exe
+            dist/*.exe.sig
             dist/*.dmg
+
+      # Update feed for in-app updates: assets of the pre-release "update-feed" (never "Latest").
+      - name: Update the in-app update feed
+        shell: bash
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          if ! gh release view update-feed --repo "$repo" >/dev/null 2>&1; then
+            gh release create update-feed --repo "$repo" --prerelease --latest=false \
+              --title "Update feed (not a release)" \
+              --notes "Version information Liriko reads to offer in-app updates. Download Liriko from the latest release instead." \
+              --target "${{ github.sha }}"
+          fi
+          rm -rf feed old && mkdir -p feed old
+          gh release download update-feed --repo "$repo" --pattern beta.json --dir old 2>/dev/null || true
+          python3 .github/scripts/update-feed.py "${{ needs.info.outputs.channel }}" "${{ needs.info.outputs.version }}" \
+            "${{ needs.info.outputs.tag }}" "${{ needs.info.outputs.label }}" dist feed old/beta.json
+          shopt -s nullglob
+          files=(feed/*.json)
+          if (( ${#files[@]} )); then
+            gh release upload update-feed "${files[@]}" --clobber --repo "$repo"
+          fi
