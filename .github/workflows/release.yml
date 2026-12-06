@@ -162,9 +162,18 @@ jobs:
             "${{ needs.info.outputs.tag }}" "${{ needs.info.outputs.label }}" > notes.md
           cat notes.md
 
+      # Only the newest dev commit may replace dev-latest. (A re-run of an older run would
+      # delete the current dev build and then fail to publish its own.)
       - name: Replace the previous dev build
         if: needs.info.outputs.channel == 'dev'
-        run: gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+        shell: bash
+        run: |
+          head=$(git ls-remote origin refs/heads/dev | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::error::This run is for an older dev commit (${GITHUB_SHA:0:7}; dev is at ${head:0:7}). Nothing changed. Re-run the newest run instead."
+            exit 1
+          fi
+          gh release delete dev-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
 
       - uses: softprops/action-gh-release@v3
         with:
