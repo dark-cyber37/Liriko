@@ -11,6 +11,26 @@
 
 Flow: work on `dev` → CI is green and you've tried it → merge `dev` into `main` (without the dev-only files: `docs/`, `CONTRIBUTING.md`) → tag `main`.
 
+## How features are built
+
+One feature at a time, in small steps:
+
+1. **Pick one target feature** from the [roadmap](ROADMAP.md).
+2. **Split it into steps**, ordered easiest → hardest. Each step works on its own and can be tested by itself.
+3. **Build one step → test it → commit.** Only then start the next step.
+
+No step adds several unrelated things at once. The current target and its steps are listed below; update the list as steps finish.
+
+### Current target: Auto-update (0.4)
+
+| # | Step | Size | Status |
+|---|---|---|---|
+| 1 | Update notice: check GitHub for a newer version in the same channel; Settings + tray show it | S | done |
+| 2 | "Skip this version" / "Remind me later" | S | built, testing |
+| 3 | Release workflow publishes a signed update manifest per channel (Tauri updater key in GitHub secrets) | M | |
+| 4 | One-click "Download and install" (asks first, restarts Liriko) | M | |
+| 5 | Microsoft Store build turns the updater off (Store updates it) | S | with the Store work |
+
 ## Releases
 
 What the numbers mean and when to bump which: [VERSIONING.md](VERSIONING.md).

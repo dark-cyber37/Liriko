@@ -71,6 +71,10 @@ pub struct Settings {
     pub auto_contrast: bool,
     /// Look for a newer Liriko on GitHub (start + every 12 h). Never installs anything.
     pub check_updates: bool,
+    /// Update the user chose to skip (e.g. "v0.3.1"); a newer one shows again.
+    pub skipped_update: String,
+    /// "Remind me later": no update notice before this time (ms since 1970).
+    pub update_snooze_until: i64,
     /// Discord status: "off" | "song" (title + artist) | "lyrics" (title + current line).
     pub discord: String,
     /// Battery saver: "auto" (on battery) | "always" | "off".
@@ -129,6 +133,8 @@ impl Default for Settings {
             hide_fullscreen: true,
             auto_contrast: false,
             check_updates: true,
+            skipped_update: String::new(),
+            update_snooze_until: 0,
             discord: "off".into(),
             power_mode: "auto".into(),
             ui_theme: "system".into(),

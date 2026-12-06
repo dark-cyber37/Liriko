@@ -156,10 +156,17 @@ function showUpdate(u) {
   if (!upd) return;
   const note = $("#upd-note"), get = $("#upd-get"), chk = $("#upd-check");
   const when = upd.checkedMs ? ` Checked ${ago(upd.checkedMs)}.` : "";
-  get.hidden = upd.status !== "available";
+  const avail = upd.status === "available";
+  const skipped = avail && settings.skippedUpdate === upd.latest;
+  const snoozed = avail && !skipped && (settings.updateSnoozeUntil || 0) > Date.now();
+  get.hidden = !avail;
+  $("#upd-later").hidden = !avail || skipped || snoozed;
+  $("#upd-skip").hidden = !avail || skipped;
   chk.disabled = upd.status === "checking" || upd.status === "local";
   note.textContent = {
-    available: `${upd.latest} is out. You have ${upd.current}.`,
+    available: skipped ? `${upd.latest} is out (you skipped it). You have ${upd.current}.`
+      : snoozed ? `${upd.latest} is out. Reminder paused until tomorrow.`
+      : `${upd.latest} is out. You have ${upd.current}.`,
     current: `You have the newest version (${upd.current}).${when}`,
     checking: "Checking…",
     failed: `Couldn't reach GitHub.${when}`,
@@ -167,7 +174,7 @@ function showUpdate(u) {
   }[upd.status] || "Not checked yet.";
   // sidebar pill
   let pill = $("#upd-pill");
-  if (upd.status === "available") {
+  if (avail && !skipped && !snoozed) {
     if (!pill) {
       pill = document.createElement("button");
       pill.id = "upd-pill";
@@ -182,6 +189,8 @@ $("#upd-check").addEventListener("click", () => {
   showUpdate({ ...(upd || {}), status: "checking" });
   invoke("update_check").then(showUpdate).catch(() => showUpdate({ ...(upd || {}), status: "failed" }));
 });
+$("#upd-later").addEventListener("click", () => patch({ updateSnoozeUntil: Date.now() + 24 * 3600 * 1000 }));
+$("#upd-skip").addEventListener("click", () => upd && patch({ skippedUpdate: upd.latest }));
 $("#upd-get").addEventListener("click", () => upd && invoke("open_release", { url: upd.url }).catch(() => {}));
 listen("update", (e) => showUpdate(e.payload));
 
@@ -246,6 +255,7 @@ function fill(s) {
   showArt();
   showPower();
   showDict();
+  showUpdate();
   if (!guideChecked) { guideChecked = true; if (!settings.onboarded) openGuide(); }
 }
 

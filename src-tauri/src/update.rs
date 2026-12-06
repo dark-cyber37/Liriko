@@ -50,6 +50,16 @@ pub fn available() -> Option<UpdateState> {
     Some(state()).filter(|s| s.status == "available")
 }
 
+/// Available and not skipped or snoozed: what the tray and the sidebar pill show.
+pub fn to_announce(sh: &Shared) -> Option<UpdateState> {
+    let u = available()?;
+    let (skipped, until) = {
+        let s = sh.settings.lock().unwrap();
+        (s.skipped_update.clone(), s.update_snooze_until)
+    };
+    (u.latest != skipped && crate::util::now_ms() >= until).then_some(u)
+}
+
 /// "v1.2.3" or "v1.2.3-beta.4" -> (1, 2, 3, beta number or MAX for a full release).
 /// A full release sorts after all of its betas.
 pub fn parse_tag(tag: &str) -> Option<(u64, u64, u64, u64)> {
@@ -97,11 +107,11 @@ pub fn pick(chan: &str, current: &str, releases: &[(String, String, bool, bool, 
 }
 
 fn set(app: &AppHandle, sh: &Shared, st: UpdateState) {
-    let changed_availability = available().is_some() != (st.status == "available");
+    let refresh = available().is_some() || st.status == "available";
     *STATE.lock().unwrap() = Some(st.clone());
     let _ = app.emit("update", &st);
-    if changed_availability {
-        crate::tray::rebuild(app, sh);
+    if refresh {
+        crate::tray::rebuild(app, sh); // also drops an expired "remind me later"
     }
 }
 

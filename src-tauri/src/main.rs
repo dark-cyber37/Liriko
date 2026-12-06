@@ -178,6 +178,9 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
         (old, g.clone())
     };
 
+    if old.skipped_update != new.skipped_update || old.update_snooze_until != new.update_snooze_until {
+        tray::rebuild(app, sh);
+    }
     if old.power_mode != new.power_mode {
         power::refresh(app, sh);
     }

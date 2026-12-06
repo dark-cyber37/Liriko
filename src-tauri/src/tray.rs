@@ -54,9 +54,19 @@ fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
     let sep4 = PredefinedMenuItem::separator(app)?;
 
     // "Update available" on top when GitHub has a newer version for this channel
-    let update = crate::update::available()
-        .map(|u| MenuItem::with_id(app, "open_update", format!("Update available: {} (opens the download page)", u.latest), true, none))
-        .transpose()?;
+    let update = match crate::update::to_announce(sh) {
+        Some(u) => Some(Submenu::with_items(
+            app,
+            format!("Update available: {}", u.latest),
+            true,
+            &[
+                &MenuItem::with_id(app, "open_update", "Open the download page", true, none)?,
+                &MenuItem::with_id(app, "update_later", "Remind me tomorrow", true, none)?,
+                &MenuItem::with_id(app, "update_skip", format!("Skip {}", u.latest), true, none)?,
+            ],
+        )?),
+        None => None,
+    };
     let sep0 = PredefinedMenuItem::separator(app)?;
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = Vec::new();
     if let Some(u) = &update {
@@ -143,6 +153,15 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
                 "open_update" => {
                     if let Some(u) = crate::update::available() {
                         let _ = crate::update::open_page(&u.url);
+                    }
+                }
+                "update_later" => {
+                    let until = crate::util::now_ms() + 24 * 3600 * 1000;
+                    crate::update_settings(app, &sh, |s| s.update_snooze_until = until);
+                }
+                "update_skip" => {
+                    if let Some(u) = crate::update::available() {
+                        crate::update_settings(app, &sh, |s| s.skipped_update = u.latest.clone());
                     }
                 }
                 "open_settings" => {
