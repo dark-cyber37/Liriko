@@ -178,6 +178,74 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
     }
 }
 
+/// Where this channel's signed update feed lives (written by the release workflow).
+pub fn feed_url() -> Option<String> {
+    match channel() {
+        c @ ("stable" | "beta" | "dev") => {
+            Some(format!("https://github.com/dark-cyber37/Liriko/releases/download/update-feed/{c}.json"))
+        }
+        _ => None,
+    }
+}
+
+/// Is the feed's version newer than this build? Feed versions: "0.3.1", "0.3.0-beta.3", "0.4.0-dev.80".
+/// (Plain semver can't tell betas apart: their installers all say "0.3.0".)
+pub fn remote_is_newer(chan: &str, current_label: &str, remote: &str) -> bool {
+    match chan {
+        "dev" => {
+            let num = |s: &str| s.rsplit(|c: char| c == '.' || c == '#').next().and_then(|n| n.trim().parse::<u64>().ok());
+            match (remote.contains("-dev."), num(remote), num(current_label)) {
+                (true, Some(r), Some(c)) => r > c,
+                _ => false,
+            }
+        }
+        _ => match (parse_tag(&format!("v{remote}")), parse_tag(current_label)) {
+            (Some(r), Some(c)) => r > c && (chan != "stable" || r.3 == u64::MAX),
+            _ => false,
+        },
+    }
+}
+
+/// Download the signed installer from the feed and run it ("passive": small progress window).
+/// Liriko closes while the installer runs and starts again afterwards.
+pub async fn install(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let url = feed_url().ok_or("In-app updates are off for your own builds.")?;
+    let url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    let chan = channel().to_string();
+    let current = current_label(&app.package_info().version.to_string());
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| e.to_string())?
+        .version_comparator(move |_, release| remote_is_newer(&chan, &current, &release.version.to_string()))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("Couldn't read the update feed: {e}"))?
+        .ok_or("No newer version to install yet. Try the download page.")?;
+    crate::log::write("UPDATE", &format!("installing {}", update.version));
+    let app2 = app.clone();
+    let mut done: u64 = 0;
+    update
+        .download_and_install(
+            move |chunk, total| {
+                done += chunk as u64;
+                let _ = app2.emit("update_progress", serde_json::json!({ "done": done, "total": total }));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| {
+            crate::log::write("UPDATE", &format!("install failed: {e}"));
+            format!("The update couldn't be installed: {e}")
+        })?;
+    // Windows: the installer has taken over and Liriko is closing. Elsewhere: restart into the new version.
+    app.restart();
+}
+
 /// Open a Liriko release page in the browser (only our own GitHub pages).
 pub fn open_page(url: &str) -> Result<(), String> {
     if !url.starts_with(RELEASES_PAGE) {
@@ -228,6 +296,17 @@ mod tests {
         assert_eq!(pick("beta", "v0.3.0-beta.2", &list).map(|x| x.0), Some("v0.3.0-beta.3".into()));
         let list = vec![rel("v0.3.0", "", false), rel("v0.3.0-beta.3", "", true)];
         assert_eq!(pick("beta", "v0.3.0-beta.3", &list).map(|x| x.0), Some("v0.3.0".into()));
+    }
+
+    #[test]
+    fn feed_versions_compare_per_channel() {
+        assert!(remote_is_newer("beta", "v0.3.0-beta.2", "0.3.0-beta.3"));
+        assert!(remote_is_newer("beta", "v0.3.0-beta.3", "0.3.0"));
+        assert!(!remote_is_newer("beta", "v0.3.0", "0.3.0-beta.3"));
+        assert!(remote_is_newer("stable", "v0.3.0", "0.3.1"));
+        assert!(!remote_is_newer("stable", "v0.3.0", "0.4.0-beta.1"));
+        assert!(remote_is_newer("dev", "dev build #79", "0.4.0-dev.80"));
+        assert!(!remote_is_newer("dev", "dev build #80", "0.4.0-dev.80"));
     }
 
     #[test]

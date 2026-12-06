@@ -12,6 +12,8 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-global-shortcut = "2"
+# In-app updates: downloads the signed installer from the update feed (see update.rs)
+tauri-plugin-updater = "2"
 pinyin = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # Japanese morphological analysis: kanji readings offline (romaji without Google).

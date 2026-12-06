@@ -147,6 +147,7 @@ listen("dict_progress", (e) => {
 
 // ---------- updates ----------
 let upd = null;
+let installing = false;
 const ago = (ms) => {
   const m = Math.round((Date.now() - ms) / 60000);
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
@@ -160,6 +161,9 @@ function showUpdate(u) {
   const skipped = avail && settings.skippedUpdate === upd.latest;
   const snoozed = avail && !skipped && (settings.updateSnoozeUntil || 0) > Date.now();
   get.hidden = !avail;
+  const inst = $("#upd-install");
+  inst.hidden = !avail || upd.channel === "local";
+  if (!installing && !inst.dataset.confirm) inst.textContent = "Install update";
   $("#upd-later").hidden = !avail || skipped || snoozed;
   $("#upd-skip").hidden = !avail || skipped;
   chk.disabled = upd.status === "checking" || upd.status === "local";
@@ -191,8 +195,41 @@ $("#upd-check").addEventListener("click", () => {
 });
 $("#upd-later").addEventListener("click", () => patch({ updateSnoozeUntil: Date.now() + 24 * 3600 * 1000 }));
 $("#upd-skip").addEventListener("click", () => upd && patch({ skippedUpdate: upd.latest }));
+// Install: first click asks, second click installs. Liriko closes while the installer runs.
+$("#upd-install").addEventListener("click", async () => {
+  const btn = $("#upd-install"), note = $("#upd-note");
+  if (installing) return;
+  if (!btn.dataset.confirm) {
+    btn.dataset.confirm = "1";
+    btn.textContent = "Install and restart?";
+    setTimeout(() => { if (!installing) { delete btn.dataset.confirm; showUpdate(); } }, 6000);
+    return;
+  }
+  installing = true;
+  btn.disabled = true;
+  btn.textContent = "Downloading…";
+  try {
+    await invoke("update_install");
+    note.textContent = "Installing… Liriko will start again by itself.";
+  } catch (e) {
+    installing = false;
+    delete btn.dataset.confirm;
+    btn.disabled = false;
+    showUpdate();
+    note.textContent = `${e} You can still use the download page.`;
+  }
+});
+listen("update_progress", (e) => {
+  const { done, total } = e.payload || {};
+  const btn = $("#upd-install");
+  btn.textContent = total ? `Downloading ${Math.min(100, Math.round((done / total) * 100))}%` : "Downloading…";
+  if (total && done >= total) btn.textContent = "Installing…";
+});
+
 $("#upd-get").addEventListener("click", () => upd && invoke("open_release", { url: upd.url }).catch(() => {}));
 listen("update", (e) => showUpdate(e.payload));
+listen("goto", (e) => { clearSearch(); showTab(String(e.payload)); });
+invoke("start_tab").then((t) => { if (t) { clearSearch(); showTab(t); } }).catch(() => {});
 
 // ---------- crash report ----------
 $("#copy-report").addEventListener("click", async () => {

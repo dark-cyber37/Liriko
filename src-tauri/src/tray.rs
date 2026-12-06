@@ -60,6 +60,7 @@ fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
             format!("Update available: {}", u.latest),
             true,
             &[
+                &MenuItem::with_id(app, "install_update", "Install now…", crate::update::feed_url().is_some(), none)?,
                 &MenuItem::with_id(app, "open_update", "Open the download page", true, none)?,
                 &MenuItem::with_id(app, "update_later", "Remind me tomorrow", true, none)?,
                 &MenuItem::with_id(app, "update_skip", format!("Skip {}", u.latest), true, none)?,
@@ -154,6 +155,9 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
                     if let Some(u) = crate::update::available() {
                         let _ = crate::update::open_page(&u.url);
                     }
+                }
+                "install_update" => {
+                    let _ = crate::open_settings_at(app, "window");
                 }
                 "update_later" => {
                     let until = crate::util::now_ms() + 24 * 3600 * 1000;

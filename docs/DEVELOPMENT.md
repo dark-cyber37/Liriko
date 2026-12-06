@@ -27,11 +27,13 @@ No step adds several unrelated things at once. The current target and its steps 
 |---|---|---|---|
 | 1 | Update notice: check GitHub for a newer version in the same channel; Settings + tray show it | S | done |
 | 2 | "Skip this version" / "Remind me later" | S | done |
-| 3 | Release workflow publishes a signed update manifest per channel (Tauri updater key in GitHub secrets) | M | built, testing |
-| 4 | One-click "Download and install" (asks first, restarts Liriko) | M | |
+| 3 | Release workflow publishes a signed update manifest per channel (Tauri updater key in GitHub secrets) | M | done |
+| 4 | One-click "Download and install" (asks first, restarts Liriko) | M | built, testing |
 | 5 | Microsoft Store build turns the updater off (Store updates it) | S | with the Store work |
 
 ## Releases
+
+**Workflow changes go to `main` too.** GitHub won't let the workflow's token create a release for a commit whose `.github/workflows/` differ from the default branch (`main`): it fails with 403 "Resource not accessible by integration". After editing workflows or `.github/scripts` on `dev`, run `scripts\sync-workflows.cmd` (copies them to `main` and pushes).
 
 **In-app update feed.** With the secrets `TAURI_SIGNING_PRIVATE_KEY` (+ `_PASSWORD`) set, every release build signs its installer (`.exe.sig`) and updates `stable.json` / `beta.json` / `dev.json` in the pre-release `update-feed` (`.github/scripts/update-feed.py`). A new stable also replaces `beta.json` when it is newer, so beta testers move on to it. Without the secrets, releases still build, just without the feed.
 

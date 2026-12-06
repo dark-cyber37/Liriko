@@ -36,6 +36,7 @@ jobs:
         run: for f in ui/*.js; do node --check "$f"; done
 
       - name: Renderer tests
+        if: hashFiles('tests/render.test.mjs') != ''
         run: node --test tests/render.test.mjs
 
       - name: Rust tests

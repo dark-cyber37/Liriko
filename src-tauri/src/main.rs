@@ -279,6 +279,24 @@ fn move_to_preset_impl(app: &AppHandle, sh: &Arc<Shared>, preset: &str) {
     }
 }
 
+/// Open Settings on one page ("window", "lyrics", ...).
+pub fn open_settings_at(app: &AppHandle, tab: &str) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.emit("goto", tab);
+        return open_settings_window(app);
+    }
+    *PENDING_TAB.lock().unwrap() = Some(tab.to_string());
+    open_settings_window(app)
+}
+
+/// Tab to show when the settings page asks on start (see `start_tab`).
+static PENDING_TAB: Mutex<Option<String>> = Mutex::new(None);
+
+#[tauri::command]
+fn start_tab() -> Option<String> {
+    PENDING_TAB.lock().unwrap().take()
+}
+
 pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.unminimize();
@@ -507,6 +525,11 @@ async fn update_check(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<upda
 }
 
 #[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
+#[tauri::command]
 fn open_release(url: String) -> Result<(), String> {
     update::open_page(&url)
 }
@@ -600,6 +623,7 @@ fn main() {
     };
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
@@ -746,6 +770,8 @@ fn main() {
             update_state,
             update_check,
             open_release,
+            update_install,
+            start_tab,
             crash_report,
             dict_download,
             dict_remove,
