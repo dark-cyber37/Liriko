@@ -69,6 +69,8 @@ pub struct Settings {
     pub hide_fullscreen: bool,
     /// Read the screen behind the lyrics and strengthen the outline on bright backgrounds.
     pub auto_contrast: bool,
+    /// Look for a newer Liriko on GitHub (start + every 12 h). Never installs anything.
+    pub check_updates: bool,
     /// Discord status: "off" | "song" (title + artist) | "lyrics" (title + current line).
     pub discord: String,
     /// Battery saver: "auto" (on battery) | "always" | "off".
@@ -126,6 +128,7 @@ impl Default for Settings {
             latin_first: false,
             hide_fullscreen: true,
             auto_contrast: false,
+            check_updates: true,
             discord: "off".into(),
             power_mode: "auto".into(),
             ui_theme: "system".into(),

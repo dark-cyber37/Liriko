@@ -145,6 +145,46 @@ listen("dict_progress", (e) => {
   if (total) $("#dict-btn").textContent = `Downloading ${Math.min(100, Math.round((done / total) * 100))}%`;
 });
 
+// ---------- updates ----------
+let upd = null;
+const ago = (ms) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+function showUpdate(u) {
+  upd = u || upd;
+  if (!upd) return;
+  const note = $("#upd-note"), get = $("#upd-get"), chk = $("#upd-check");
+  const when = upd.checkedMs ? ` Checked ${ago(upd.checkedMs)}.` : "";
+  get.hidden = upd.status !== "available";
+  chk.disabled = upd.status === "checking" || upd.status === "local";
+  note.textContent = {
+    available: `${upd.latest} is out. You have ${upd.current}.`,
+    current: `You have the newest version (${upd.current}).${when}`,
+    checking: "Checking…",
+    failed: `Couldn't reach GitHub.${when}`,
+    local: "Your own build: no update checks.",
+  }[upd.status] || "Not checked yet.";
+  // sidebar pill
+  let pill = $("#upd-pill");
+  if (upd.status === "available") {
+    if (!pill) {
+      pill = document.createElement("button");
+      pill.id = "upd-pill";
+      pill.className = "upd-pill";
+      pill.addEventListener("click", () => invoke("open_release", { url: upd.url }).catch(() => {}));
+      $("#about").appendChild(pill);
+    }
+    pill.textContent = `Update: ${upd.latest}`;
+  } else if (pill) pill.remove();
+}
+$("#upd-check").addEventListener("click", () => {
+  showUpdate({ ...(upd || {}), status: "checking" });
+  invoke("update_check").then(showUpdate).catch(() => showUpdate({ ...(upd || {}), status: "failed" }));
+});
+$("#upd-get").addEventListener("click", () => upd && invoke("open_release", { url: upd.url }).catch(() => {}));
+listen("update", (e) => showUpdate(e.payload));
+
 // ---------- crash report ----------
 $("#copy-report").addEventListener("click", async () => {
   const btn = $("#copy-report");
@@ -703,6 +743,7 @@ function tick(now) {
     const ch = document.createElement("span"); ch.className = `ch ${i.channel}`;
     ch.textContent = (names[i.channel] || i.channel) + (i.build && i.channel !== "stable" ? ` #${i.build}` : "");
     el.append(v, ch);
+    invoke("update_state").then(showUpdate).catch(() => {});
   }).catch(() => {});
 
   const mons = await invoke("list_monitors").catch(() => []);

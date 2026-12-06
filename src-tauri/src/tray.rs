@@ -53,15 +53,23 @@ fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
     let sep3 = PredefinedMenuItem::separator(app)?;
     let sep4 = PredefinedMenuItem::separator(app)?;
 
-    let menu = Menu::with_items(
-        app,
-        &[
-            &move_mode, &mini_mode, &monitors, &hover_hide, &always_on_top, &paused, &sep1,
-            &looks, &stage, &karaoke, &romanize, &latin, &translate, &exclude, &sep2,
-            &next, &tap, &settings, &sep3,
-            &autostart, &sep4, &quit,
-        ],
-    )?;
+    // "Update available" on top when GitHub has a newer version for this channel
+    let update = crate::update::available()
+        .map(|u| MenuItem::with_id(app, "open_update", format!("Update available: {} (opens the download page)", u.latest), true, none))
+        .transpose()?;
+    let sep0 = PredefinedMenuItem::separator(app)?;
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<Wry>> = Vec::new();
+    if let Some(u) = &update {
+        items.push(u);
+        items.push(&sep0);
+    }
+    items.extend_from_slice(&[
+        &move_mode, &mini_mode, &monitors, &hover_hide, &always_on_top, &paused, &sep1,
+        &looks, &stage, &karaoke, &romanize, &latin, &translate, &exclude, &sep2,
+        &next, &tap, &settings, &sep3,
+        &autostart, &sep4, &quit,
+    ]);
+    let menu = Menu::with_items(app, &items)?;
 
     *sh.tray.lock().unwrap() = Some(TrayItems {
         move_mode: move_mode.clone(),
@@ -132,6 +140,11 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
                     }
                 }
                 "next_candidate" => crate::lyrics::next_candidate(app, &sh),
+                "open_update" => {
+                    if let Some(u) = crate::update::available() {
+                        let _ = crate::update::open_page(&u.url);
+                    }
+                }
                 "open_settings" => {
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {

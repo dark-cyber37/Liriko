@@ -78,6 +78,7 @@ jobs:
       # shown in Settings so you know which build is running
       LIRIKO_CHANNEL: ${{ needs.info.outputs.channel }}
       LIRIKO_BUILD: ${{ github.run_number }}
+      LIRIKO_TAG: ${{ needs.info.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
 

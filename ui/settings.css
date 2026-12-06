@@ -416,3 +416,10 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
   padding: 8px 10px; border-radius: 6px; background: var(--ctl); border: 1px solid var(--ctl-stroke);
 }
 #share-text:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* update available: pill under the version in the sidebar */
+.upd-pill {
+  display: block; margin-top: 8px; padding: 4px 10px; border-radius: 99px; cursor: pointer;
+  font: 600 12px/18px var(--font); color: var(--on-accent); background: var(--accent); border: 0;
+}
+.upd-pill:hover { background: var(--accent-hover); }

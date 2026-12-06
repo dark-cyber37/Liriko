@@ -27,6 +27,7 @@ mod smtc {
 mod state;
 mod translit;
 mod tray;
+mod update;
 mod util;
 
 use state::{Candidates, LyricsPayload, MxmSession, Settings, Shared, WinRect};
@@ -492,6 +493,21 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
 }
 
 /// Factory defaults, so the settings window can offer "reset" per setting.
+#[tauri::command]
+fn update_state() -> update::UpdateState {
+    update::state()
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<update::UpdateState, ()> {
+    Ok(update::check(&app, sh.inner()).await)
+}
+
+#[tauri::command]
+fn open_release(url: String) -> Result<(), String> {
+    update::open_page(&url)
+}
+
 /// JavaScript errors from the windows go into the same local log.
 #[tauri::command]
 fn log_error(window: tauri::WebviewWindow, message: String) {
@@ -678,6 +694,10 @@ fn main() {
                 std::thread::spawn(move || power::run(a, s));
             }
             {
+                let (a, s) = (handle.clone(), sh.clone());
+                std::thread::spawn(move || update::run(a, s));
+            }
+            {
                 let s = sh.clone();
                 std::thread::spawn(move || discord::run(s));
             }
@@ -720,6 +740,9 @@ fn main() {
             power_state,
             dict_status,
             log_error,
+            update_state,
+            update_check,
+            open_release,
             crash_report,
             dict_download,
             dict_remove,
