@@ -164,15 +164,17 @@ h2 { font: 600 14px/20px var(--font); margin: 22px 0 8px; color: var(--text); }
   overflow: hidden;
 }
 .row {
-  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px;
   min-height: 64px; padding: 12px 16px;
 }
 .row + .row { border-top: 1px solid var(--stroke); }
-.row.stack { flex-direction: column; align-items: stretch; gap: 12px; }
+.row.stack { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; }
+.row.stack > .lbl { flex: none; }
 .row[hidden] { display: none; }
 label.row { cursor: pointer; }
 label.row:hover { background: var(--card-hover); }
-.lbl { display: flex; flex-direction: column; min-width: 0; }
+/* the text keeps a readable width; controls that don't fit move below it, right-aligned */
+.lbl { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
 .lbl small { color: var(--text-2); font-size: 12px; line-height: 16px; margin-top: 2px; }
 
 /* reset-to-default button, shown when a setting differs from default */
@@ -387,7 +389,8 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 [hidden] { display: none !important; }
 
 /* ---------- theme page ---------- */
-.btns { display: flex; gap: 8px; flex: none; }
+.row > .seg, .row > .slider, .row > .swatches, .row > .btn, .row > .switch { margin-left: auto; }
+.btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex: 0 1 auto; margin-left: auto; }
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
 .theme {
   display: flex; flex-direction: column; gap: 8px; padding: 8px; cursor: pointer; text-align: left;

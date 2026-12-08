@@ -167,6 +167,7 @@ function showUpdate(u) {
   $("#upd-later").hidden = !avail || skipped || snoozed;
   $("#upd-skip").hidden = !avail || skipped;
   chk.disabled = upd.status === "checking" || upd.status === "local";
+  chk.hidden = avail; // nothing to check while an update is on offer
   note.textContent = {
     available: skipped ? `${upd.latest} is out (you skipped it). You have ${upd.current}.`
       : snoozed ? `${upd.latest} is out. Reminder paused until tomorrow.`
