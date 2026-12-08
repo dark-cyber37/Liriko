@@ -305,15 +305,8 @@ impl Default for MxmSession {
 pub struct TrayItems {
     pub move_mode: CheckMenuItem<Wry>,
     pub mini_mode: CheckMenuItem<Wry>,
-    pub hover_hide: CheckMenuItem<Wry>,
-    pub romanize: CheckMenuItem<Wry>,
-    pub translate: CheckMenuItem<Wry>,
-    pub karaoke: CheckMenuItem<Wry>,
     pub stage: CheckMenuItem<Wry>,
-    pub latin: CheckMenuItem<Wry>,
-    pub always_on_top: CheckMenuItem<Wry>,
     pub paused: CheckMenuItem<Wry>,
-    pub autostart: CheckMenuItem<Wry>,
 }
 
 pub struct Shared {

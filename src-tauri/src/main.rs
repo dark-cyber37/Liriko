@@ -233,7 +233,7 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
 
     sh.save_settings();
     let current = sh.settings.lock().unwrap().clone();
-    if old.presets != new.presets {
+    if old.presets != new.presets || old.hotkeys != new.hotkeys {
         tray::rebuild(app, sh);
     }
     tray::sync(sh, &current);

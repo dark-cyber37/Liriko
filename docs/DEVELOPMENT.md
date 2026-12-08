@@ -21,15 +21,18 @@ One feature at a time, in small steps:
 
 No step adds several unrelated things at once. The current target and its steps are listed below; update the list as steps finish.
 
-### Current target: Auto-update (0.4)
+### Current target: Simpler tray menu (0.4)
+
+Tray menu = what you need while a song plays. 18 items → 6; the rest stays in Settings and the Ctrl-hover toolbar.
 
 | # | Step | Size | Status |
 |---|---|---|---|
-| 1 | Update notice: check GitHub for a newer version in the same channel; Settings + tray show it | S | done |
-| 2 | "Skip this version" / "Remind me later" | S | done |
-| 3 | Release workflow publishes a signed update manifest per channel (Tauri updater key in GitHub secrets) | M | done |
-| 4 | One-click "Download and install" (asks first, restarts Liriko) | M | built, testing |
-| 5 | Microsoft Store build turns the updater off (Store updates it) | S | with the Store work |
+| 1 | Cut to: Hide lyrics · Wrong lyrics? Next match · Look ▸ (layout + saved looks) · Unlock to move · Settings · Quit; shortcuts shown on the right | S | built, testing |
+| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | next |
+| 3 | Tray icon: left-click shows/hides lyrics, double-click opens Settings | S | |
+
+### Done: Auto-update (0.4)
+Update notice, skip / remind later, signed update feed, one-click install. Left: the full install test on a dev build; the Microsoft Store build turns the updater off (with the Store work).
 
 ## Releases
 
