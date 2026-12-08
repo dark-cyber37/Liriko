@@ -27,8 +27,8 @@ Tray menu = what you need while a song plays. 18 items → 6; the rest stays in 
 
 | # | Step | Size | Status |
 |---|---|---|---|
-| 1 | Cut to: Hide lyrics · Wrong lyrics? Next match · Look ▸ (layout + saved looks) · Unlock to move · Settings · Quit; shortcuts shown on the right | S | built, testing |
-| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | next |
+| 1 | Cut to: Hide lyrics · Wrong lyrics? Next match · Look ▸ (layout + saved looks) · Unlock to move · Settings · Quit; shortcuts shown on the right | S | done |
+| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | built, testing |
 | 3 | Tray icon: left-click shows/hides lyrics, double-click opens Settings | S | |
 
 ### Done: Auto-update (0.4)

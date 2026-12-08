@@ -22,7 +22,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** | Everyday use | Auto-update · Taskbar ticker · Lyrics library · Listening stats · App translations |
+| **0.4** | Everyday use | Auto-update · Simpler tray menu · Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations |
 | **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
@@ -100,6 +100,16 @@ Liriko remembers what played.
 "Wrapped"-style recap from the library: top songs, artists, languages, hours, longest streak.
 - Weekly and yearly view; export as an image.
 - Depends on: lyrics library. Local only.
+
+### Simpler tray menu · S
+Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
+
+### Offline Indian scripts · S–M
+Romanization for Hindi, Telugu and other Indian scripts without Google (today they only get Latin letters when Google answers).
+- No dictionary or download: these scripts are written as they sound, so a table of letters + a few rules is enough.
+- Steps, easiest first: 1) Telugu (letters only) → 2) Hindi/Devanagari (letters + dropping the silent final "a": कमल = *kamal*, नमस्ते = *namaste*) → 3) Tamil, Kannada, Bengali, Punjabi, Malayalam (same rules, new tables).
+- Translation still comes from Google; songs already written in Latin letters ("Hinglish") need nothing.
+- Later, optional: Mandarin word splitting so characters with several readings (多音字) read right; pinyin already works offline.
 
 ### App translations · M
 Liriko's own interface in more languages: Bahasa Indonesia, Japanese first, then community-contributed.

@@ -304,8 +304,9 @@ impl Default for MxmSession {
 
 pub struct TrayItems {
     pub move_mode: CheckMenuItem<Wry>,
-    pub mini_mode: CheckMenuItem<Wry>,
+    pub classic: CheckMenuItem<Wry>,
     pub stage: CheckMenuItem<Wry>,
+    pub mini: CheckMenuItem<Wry>,
     pub paused: CheckMenuItem<Wry>,
 }
 

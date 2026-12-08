@@ -4,6 +4,17 @@ use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem,
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+/// Which of the three layouts is on: (classic, karaoke stage, mini player).
+fn layout_flags(s: &Settings) -> (bool, bool, bool) {
+    if s.mini_mode {
+        (false, false, true)
+    } else if s.layout == "stage" {
+        (false, true, false)
+    } else {
+        (true, false, false)
+    }
+}
+
 /// Menu label with its current shortcut on the right ("Hide lyrics\tCtrl+Alt+L").
 fn with_key(label: &str, s: &Settings, action: &str) -> String {
     match s.hotkeys.get(action).filter(|k| !k.is_empty()) {
@@ -25,15 +36,17 @@ fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
     let settings = MenuItem::with_id(app, "open_settings", "Settings…", true, none)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Liriko", true, none)?;
 
-    // "Look": layout on top, then the saved looks.
-    let stage = CheckMenuItem::with_id(app, "stage", with_key("Karaoke stage", &s, "stage"), true, s.layout == "stage", none)?;
-    let mini_mode = CheckMenuItem::with_id(app, "mini_mode", with_key("Mini player", &s, "mini"), true, s.mini_mode, none)?;
+    // "Look": the layout (one of three is ticked), then the saved looks.
+    let (is_classic, is_stage, is_mini) = layout_flags(&s);
+    let classic = CheckMenuItem::with_id(app, "layout:classic", "Classic", true, is_classic, none)?;
+    let stage = CheckMenuItem::with_id(app, "layout:stage", with_key("Karaoke stage", &s, "stage"), true, is_stage, none)?;
+    let mini = CheckMenuItem::with_id(app, "layout:mini", with_key("Mini player", &s, "mini"), true, is_mini, none)?;
     let look_sep = PredefinedMenuItem::separator(app)?;
     let mut preset_items: Vec<MenuItem<Wry>> = Vec::new();
     for (i, p) in s.presets.iter().enumerate() {
         preset_items.push(MenuItem::with_id(app, format!("preset:{i}"), &p.name, true, none)?);
     }
-    let mut look_refs: Vec<&dyn IsMenuItem<Wry>> = vec![&stage, &mini_mode];
+    let mut look_refs: Vec<&dyn IsMenuItem<Wry>> = vec![&classic, &stage, &mini];
     if !preset_items.is_empty() {
         look_refs.push(&look_sep);
         look_refs.extend(preset_items.iter().map(|m| m as &dyn IsMenuItem<Wry>));
@@ -68,8 +81,9 @@ fn make_menu(app: &AppHandle, sh: &Shared) -> tauri::Result<Menu<Wry>> {
 
     *sh.tray.lock().unwrap() = Some(TrayItems {
         move_mode: move_mode.clone(),
-        mini_mode: mini_mode.clone(),
+        classic: classic.clone(),
         stage: stage.clone(),
+        mini: mini.clone(),
         paused: paused.clone(),
     });
     Ok(menu)
@@ -102,8 +116,15 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
             }
             match id {
                 "move_mode" => crate::update_settings(app, &sh, |s| s.move_mode = !s.move_mode),
-                "mini_mode" => crate::update_settings(app, &sh, |s| s.mini_mode = !s.mini_mode),
-                "stage" => crate::update_settings(app, &sh, crate::toggle_layout),
+                "layout:classic" => crate::update_settings(app, &sh, |s| {
+                    s.mini_mode = false;
+                    s.layout = "classic".into();
+                }),
+                "layout:stage" => crate::update_settings(app, &sh, |s| {
+                    s.mini_mode = false;
+                    s.layout = "stage".into();
+                }),
+                "layout:mini" => crate::update_settings(app, &sh, |s| s.mini_mode = true),
                 "paused" => crate::update_settings(app, &sh, |s| s.paused = !s.paused),
                 "next_candidate" => crate::lyrics::next_candidate(app, &sh),
                 "open_update" => {
@@ -145,8 +166,11 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
 pub fn sync(sh: &Shared, s: &Settings) {
     if let Some(t) = sh.tray.lock().unwrap().as_ref() {
         let _ = t.move_mode.set_checked(s.move_mode);
-        let _ = t.mini_mode.set_checked(s.mini_mode);
-        let _ = t.stage.set_checked(s.layout == "stage");
+        // clicking a ticked entry unticks it natively: always re-tick the current one
+        let (c, st, m) = layout_flags(s);
+        let _ = t.classic.set_checked(c);
+        let _ = t.stage.set_checked(st);
+        let _ = t.mini.set_checked(m);
         let _ = t.paused.set_checked(s.paused);
     }
 }
