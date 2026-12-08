@@ -27,8 +27,8 @@ Markdown pages in `guide/` (kept on `main` by promote), written for the version 
 
 | # | Step | Size | Status |
 |---|---|---|---|
-| 1 | Guide home + Getting started; README: 0.3 features, link to the guide | S | built, reviewing |
-| 2 | Using Liriko: tray, Ctrl-hover toolbar, all shortcuts | S | next |
+| 1 | Guide home + Getting started; README: 0.3 features, link to the guide | S | done |
+| 2 | Using Liriko: tray, Ctrl-hover toolbar, all shortcuts | S | built, reviewing |
 | 3 | Look & Theme | S | |
 | 4 | Lyrics & languages: sources, wrong lyrics, timing, romaji, dictionary, translation | M | |
 | 5 | Window & more (monitors, fullscreen, updates, Discord, battery) + Troubleshooting | M | |

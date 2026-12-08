@@ -45,22 +45,9 @@ Sing along, read along, and understand songs in any language.</p>
 
 ## Controls
 
-- **Ctrl + hover** over the lyrics shows a toolbar: timing, text size, next match, layout.
-- **Unlock** (tray menu or Ctrl+Alt+U) to drag and resize. The window snaps to screen edges.
-
-| Keys | Action |
-|---|---|
-| Ctrl+Alt+L | Show or hide lyrics |
-| Ctrl+Alt+K | Switch to or from the karaoke stage |
-| Ctrl+Alt+M | Mini player |
-| Ctrl+Alt+U | Unlock or lock the window |
-| Ctrl+Alt+N | Next lyrics match |
-| Ctrl+Alt+T | Tap sync: press as a line starts |
-| Ctrl+Alt+← / → | Lyrics 0.25 s earlier / later |
-| Ctrl+Alt+0 | Reset timing for this song |
-| Ctrl+Alt+A | Change alignment |
-
-All shortcuts can be changed in Settings → Shortcuts.
+- **Tray icon:** click to hide or show the lyrics, double-click for Settings, right-click for the menu.
+- **Ctrl + point at the lyrics:** a toolbar for timing, text size, next match and layout.
+- **Shortcuts** work everywhere, even in games: **Ctrl+Alt+L** hides the lyrics, **Ctrl+Alt+N** tries the next match. [All shortcuts →](guide/using-liriko.md#shortcuts)
 
 ## Privacy
 

@@ -9,7 +9,7 @@ How to use Liriko, the floating synced-lyrics app for Windows. Pages follow the 
 | Page | What's in it |
 |---|---|
 | [Getting started](getting-started.md) | Install, first start, placing the lyrics, the tray icon, uninstalling |
-| Using Liriko *(coming)* | Tray menu, the Ctrl-hover toolbar, every shortcut |
+| [Using Liriko](using-liriko.md) | The tray icon and menu, the toolbar on the lyrics, moving and resizing, every shortcut, Settings |
 | Look & Theme *(coming)* | Layouts, fonts, colors, backgrounds and borders, saved and shared looks |
 | Lyrics & languages *(coming)* | Where lyrics come from, wrong lyrics, timing, romaji, the Japanese dictionary, translation |
 | Window & more *(coming)* | Monitors, fullscreen apps, updates, Discord status, battery saver |

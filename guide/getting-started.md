@@ -63,4 +63,4 @@ Your settings and saved lyrics stay in `%APPDATA%\app.liriko\`; delete that fold
 
 ---
 
-Next: Using Liriko *(coming)* · [Back to the guide](README.md)
+Next: [Using Liriko](using-liriko.md) · [Back to the guide](README.md)
