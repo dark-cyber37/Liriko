@@ -1,7 +1,9 @@
 use crate::state::{Settings, Shared, TrayItems};
 use std::sync::Arc;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::TrayIconBuilder;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 /// Which of the three layouts is on: (classic, karaoke stage, mini player).
@@ -107,6 +109,9 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         .icon(icon)
         .tooltip("Liriko")
         .menu(&menu)
+        // right-click opens the menu; left-click hides/shows lyrics; double-click opens Settings
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| on_icon(tray.app_handle(), event))
         .on_menu_event(move |app, event| {
             let sh = app.state::<Arc<Shared>>().inner().clone();
             let id = event.id.as_ref();
@@ -160,6 +165,41 @@ pub fn build(app: &AppHandle, sh: Arc<Shared>) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// Counts clicks on the icon, so a single click can wait and see if a double-click follows.
+static CLICKS: AtomicU64 = AtomicU64::new(0);
+/// Until when (ms) clicks belong to a double-click that already opened Settings.
+static IGNORE_UNTIL: AtomicU64 = AtomicU64::new(0);
+const DOUBLE_CLICK_MS: u64 = 280;
+
+fn on_icon(app: &AppHandle, event: TrayIconEvent) {
+    let now = crate::util::now_ms().max(0) as u64;
+    match event {
+        TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+            if now < IGNORE_UNTIL.load(Ordering::SeqCst) {
+                return; // second half of a double-click
+            }
+            let me = CLICKS.fetch_add(1, Ordering::SeqCst) + 1;
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(DOUBLE_CLICK_MS));
+                if CLICKS.load(Ordering::SeqCst) == me {
+                    let sh = app.state::<Arc<Shared>>().inner().clone();
+                    crate::update_settings(&app, &sh, |s| s.paused = !s.paused);
+                }
+            });
+        }
+        TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
+            CLICKS.fetch_add(1, Ordering::SeqCst); // cancels the waiting single click
+            IGNORE_UNTIL.store(now + 400, Ordering::SeqCst);
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::open_settings_window(&app);
+            });
+        }
+        _ => {}
+    }
 }
 
 /// Keep tray check marks in sync with settings.

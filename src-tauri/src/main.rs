@@ -124,7 +124,7 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
     };
     let title = sh.current_track().map(|t| t.title).unwrap_or_default();
     let (icon, tip): (&[u8], String) = if paused {
-        (TRAY_HIDDEN, "Liriko: lyrics hidden (Ctrl+Alt+L to show)".into())
+        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
     } else {
         match status.as_str() {
             "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
@@ -136,8 +136,10 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
     if let Ok(img) = tauri::image::Image::from_bytes(icon) {
         let _ = tray.set_icon(Some(img));
     }
-    let tip: String = tip.chars().take(120).collect();
-    let _ = tray.set_tooltip(Some(tip));
+    // second line teaches the clicks (Windows tooltips are cut at ~127 characters)
+    let hint = if paused { "Click to show lyrics · Double-click: Settings" } else { "Click to hide lyrics · Double-click: Settings" };
+    let first: String = tip.chars().take(120 - hint.len().min(60)).collect();
+    let _ = tray.set_tooltip(Some(format!("{first}\n{hint}")));
 }
 
 pub fn toggle_layout(s: &mut Settings) {

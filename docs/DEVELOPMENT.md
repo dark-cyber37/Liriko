@@ -28,8 +28,8 @@ Tray menu = what you need while a song plays. 18 items → 6; the rest stays in 
 | # | Step | Size | Status |
 |---|---|---|---|
 | 1 | Cut to: Hide lyrics · Wrong lyrics? Next match · Look ▸ (layout + saved looks) · Unlock to move · Settings · Quit; shortcuts shown on the right | S | done |
-| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | built, testing |
-| 3 | Tray icon: left-click shows/hides lyrics, double-click opens Settings | S | |
+| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | done |
+| 3 | Tray icon: left-click shows/hides lyrics, double-click opens Settings | S | built, testing |
 
 ### Done: Auto-update (0.4)
 Update notice, skip / remind later, signed update feed, one-click install. Left: the full install test on a dev build; the Microsoft Store build turns the updater off (with the Store work).
