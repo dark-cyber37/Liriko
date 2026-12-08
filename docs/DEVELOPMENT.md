@@ -21,15 +21,21 @@ One feature at a time, in small steps:
 
 No step adds several unrelated things at once. The current target and its steps are listed below; update the list as steps finish.
 
-### Current target: Simpler tray menu (0.4)
+### Current target: User guide (0.3)
 
-Tray menu = what you need while a song plays. 18 items → 6; the rest stays in Settings and the Ctrl-hover toolbar.
+Markdown pages in `guide/` (kept on `main` by promote), written for the version on this branch; linked from the README.
 
 | # | Step | Size | Status |
 |---|---|---|---|
-| 1 | Cut to: Hide lyrics · Wrong lyrics? Next match · Look ▸ (layout + saved looks) · Unlock to move · Settings · Quit; shortcuts shown on the right | S | done |
-| 2 | Layout as one choice in Look ▸ (Classic / Karaoke stage / Mini player) | S | done |
-| 3 | Tray icon: left-click shows/hides lyrics, double-click opens Settings | S | built, testing |
+| 1 | Guide home + Getting started; README: 0.3 features, link to the guide | S | built, reviewing |
+| 2 | Using Liriko: tray, Ctrl-hover toolbar, all shortcuts | S | next |
+| 3 | Look & Theme | S | |
+| 4 | Lyrics & languages: sources, wrong lyrics, timing, romaji, dictionary, translation | M | |
+| 5 | Window & more (monitors, fullscreen, updates, Discord, battery) + Troubleshooting | M | |
+| 6 | Screenshots on each page | S | |
+
+### Done: Simpler tray menu (0.4)
+18 → 6 items, layout as one choice, click hides/shows lyrics, double-click opens Settings.
 
 ### Done: Auto-update (0.4)
 Update notice, skip / remind later, signed update feed, one-click install. Left: the full install test on a dev build; the Microsoft Store build turns the updater off (with the Store work).

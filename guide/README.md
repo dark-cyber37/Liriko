@@ -1,0 +1,24 @@
+# Liriko user guide
+
+How to use Liriko, the floating synced-lyrics app for Windows. Pages follow the version on this branch.
+
+**New here?** Start with **[Getting started](getting-started.md)**: install, first run, and the few things worth knowing.
+
+## Pages
+
+| Page | What's in it |
+|---|---|
+| [Getting started](getting-started.md) | Install, first start, placing the lyrics, the tray icon, uninstalling |
+| Using Liriko *(coming)* | Tray menu, the Ctrl-hover toolbar, every shortcut |
+| Look & Theme *(coming)* | Layouts, fonts, colors, backgrounds and borders, saved and shared looks |
+| Lyrics & languages *(coming)* | Where lyrics come from, wrong lyrics, timing, romaji, the Japanese dictionary, translation |
+| Window & more *(coming)* | Monitors, fullscreen apps, updates, Discord status, battery saver |
+| Troubleshooting *(coming)* | No lyrics, wrong romaji, SmartScreen, sending a bug report |
+
+## Quick answers
+
+- **Where is Liriko?** In the system tray, next to the clock (it may be behind the **^** arrow).
+- **Hide the lyrics?** Click the tray icon, or press **Ctrl+Alt+L**.
+- **Wrong lyrics?** Press **Ctrl+Alt+N** to try the next match.
+- **Lyrics too early or late?** Hold **Ctrl** and point at the lyrics, then use *Earlier* / *Later*.
+- **Something broke?** Settings → Window → **Copy report**, then [report a bug](https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml).

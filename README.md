@@ -25,9 +25,10 @@ Sing along, read along, and understand songs in any language.</p>
 - **Always on top, never in the way.** Clicks pass straight through, and the lyrics fade while your mouse is over them.
 - **Karaoke fill.** Words light up as they are sung.
 - **Three layouts.** Current and next line, a scrolling karaoke stage, or a mini player with the album cover.
-- **Read any language.** Romanization and English translation under each line, or put the Latin letters first.
+- **Read any language.** Romanization and English translation under each line, or put the Latin letters first. Japanese kanji can be read offline.
 - **Fix it in one key.** Nudge timing, tap along to sync, try another match, or search lyrics yourself.
-- **Make it yours.** Font, size, color, outline, position, and saved looks to switch between.
+- **Make it yours.** Fonts, colors, a background and border behind the lyrics, and looks you can save and share.
+- **Plays well with the rest.** Discord "Listening to" status, a battery saver, and update notices.
 
 | Karaoke stage | Mini player | Latin letters first |
 |---|---|---|
@@ -38,7 +39,9 @@ Sing along, read along, and understand songs in any language.</p>
 1. Download `Liriko_x.y.z_x64-setup.exe` from **[the latest release](../../releases/latest)** and run it.
    If Windows SmartScreen appears, choose *More info → Run anyway*.
 2. Play a song in Spotify, Apple Music, YouTube Music, or any app that shows in the Windows media controls.
-3. The lyrics appear. Open **Settings** from the tray icon to change how they look.
+3. The lyrics appear. **Click the tray icon** to hide or show them, **double-click** it for Settings.
+
+**Learn more in the [user guide](guide/README.md)**: placing the lyrics, themes, romaji, fixing timing, and troubleshooting.
 
 ## Controls
 
@@ -61,7 +64,7 @@ All shortcuts can be changed in Settings → Shortcuts.
 
 ## Privacy
 
-Liriko sends the song title and artist to [LRCLib](https://lrclib.net) and Musixmatch to find lyrics, and the lyric lines to Google Translate for romanization and translation. Nothing else leaves your computer. Settings and the lyrics cache stay in `%APPDATA%\app.liriko\`.
+Liriko sends the song title and artist to [LRCLib](https://lrclib.net) and Musixmatch to find lyrics, and the lyric lines to Google Translate for romanization and translation. Update checks ask GitHub for the newest version; Discord status (off by default) goes to the Discord app on your PC. Nothing else leaves your computer. Settings and the lyrics cache stay in `%APPDATA%\app.liriko\`.
 
 Lyrics belong to their respective owners.
 
