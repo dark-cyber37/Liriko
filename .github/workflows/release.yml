@@ -149,7 +149,8 @@ jobs:
           v="${{ needs.info.outputs.version }}"; label="${{ needs.info.outputs.label }}"
           shopt -s nullglob
           for f in Liriko_*; do
-            [[ "$f" == *"_${v}_"* ]] && mv "$f" "${f/_${v}_/_${label}_}"
+            # stable: label == version, nothing to rename (mv onto itself fails)
+            if [[ "$label" != "$v" && "$f" == *"_${v}_"* ]]; then mv "$f" "${f/_${v}_/_${label}_}"; fi
           done
           files=(*.exe *.dmg)
           if (( ${#files[@]} == 0 )); then echo "::error::No installer was built."; exit 1; fi
