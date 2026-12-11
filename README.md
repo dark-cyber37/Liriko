@@ -15,8 +15,8 @@ Sing along, read along, and understand songs in any language.</p>
 </p>
 
 > [!TIP]
-> **Liriko 0.3 beta is out:** custom themes, Discord status, battery saver and offline Japanese romaji.
-> [Download the beta](https://github.com/dark-cyber37/Liriko/releases/tag/v0.3.0-beta.3) · [Report a bug](https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml) (Settings → Window → **Copy report** helps a lot)
+> **Liriko 0.3 is out:** custom themes, Discord status, battery saver, offline Japanese romaji and update notices.
+> [Download 0.3](https://github.com/dark-cyber37/Liriko/releases/latest) · [Report a bug](https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml) (Settings → Window → **Copy report** helps a lot)
 
 <p align="center"><img alt="Japanese lyrics filling word by word, with romaji and an English translation underneath" src="assets/screenshots/hero.png"></p>
 
