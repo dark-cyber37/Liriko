@@ -42,8 +42,25 @@ pub struct Settings {
     pub font: String,
     /// Wider letter/word/line spacing (easier reading, dyslexia-friendly).
     pub spacious: bool,
-    /// Solid dark box behind the lyrics (busy wallpapers).
-    pub backdrop: bool,
+    /// Theme background: "none" | "solid" | "gradient" | "glass" | "art".
+    pub frame: String,
+    pub frame_color: String,
+    /// Second gradient color.
+    pub frame_color2: String,
+    /// 0..1
+    pub frame_opacity: f64,
+    /// "lyrics" (box hugs the lyrics) | "window" (fills the whole overlay).
+    pub frame_fit: String,
+    pub frame_radius: f64,
+    pub frame_padding: f64,
+    pub frame_shadow: bool,
+    /// Border thickness in px (0 = no border).
+    pub border_width: f64,
+    /// Hex color or "accent".
+    pub border_color: String,
+    /// "solid" | "dashed" | "dotted" | "double"
+    pub border_style: String,
+    pub border_glow: bool,
     /// Hide the overlay after this many seconds without music (0 = never).
     pub idle_hide_secs: u32,
     /// Show romanized (Latin) text as the main line, original script small underneath.
@@ -52,6 +69,18 @@ pub struct Settings {
     pub hide_fullscreen: bool,
     /// Read the screen behind the lyrics and strengthen the outline on bright backgrounds.
     pub auto_contrast: bool,
+    /// Look for a newer Liriko on GitHub (start + every 12 h). Never installs anything.
+    pub check_updates: bool,
+    /// Update the user chose to skip (e.g. "v0.3.1"); a newer one shows again.
+    pub skipped_update: String,
+    /// "Remind me later": no update notice before this time (ms since 1970).
+    pub update_snooze_until: i64,
+    /// Discord status: "off" | "song" (title + artist) | "lyrics" (title + current line).
+    pub discord: String,
+    /// Battery saver: "auto" (on battery) | "always" | "off".
+    pub power_mode: String,
+    /// Settings window colors: "system" | "light" | "dark".
+    pub ui_theme: String,
     /// Saved looks ("theme presets").
     pub presets: Vec<Preset>,
     /// First-run guide finished.
@@ -87,11 +116,28 @@ impl Default for Settings {
             valign: "bottom".into(),
             font: "bahnschrift".into(),
             spacious: false,
-            backdrop: false,
+            frame: "none".into(),
+            frame_color: "#0b0e15".into(),
+            frame_color2: "#3a1d5c".into(),
+            frame_opacity: 0.7,
+            frame_fit: "lyrics".into(),
+            frame_radius: 14.0,
+            frame_padding: 14.0,
+            frame_shadow: false,
+            border_width: 0.0,
+            border_color: "accent".into(),
+            border_style: "solid".into(),
+            border_glow: false,
             idle_hide_secs: 30,
             latin_first: false,
             hide_fullscreen: true,
             auto_contrast: false,
+            check_updates: true,
+            skipped_update: String::new(),
+            update_snooze_until: 0,
+            discord: "off".into(),
+            power_mode: "auto".into(),
+            ui_theme: "system".into(),
             presets: default_presets(),
             onboarded: false,
             hotkeys: default_hotkeys(),
@@ -116,19 +162,36 @@ pub fn default_presets() -> Vec<Preset> {
         Preset {
             name: "Desk".into(),
             look: json!({ "layout": "classic", "align": "center", "valign": "bottom", "font": "bahnschrift",
-                          "fontScale": 1.0, "outline": 1.0, "backdrop": false, "showNext": true, "karaoke": true }),
+                          "fontScale": 1.0, "outline": 1.0, "frame": "none", "borderWidth": 0.0, "showNext": true, "karaoke": true }),
         },
         Preset {
             name: "Gaming".into(),
             look: json!({ "layout": "classic", "align": "right", "valign": "top", "font": "segoe",
-                          "fontScale": 0.8, "outline": 1.4, "backdrop": true, "showNext": false, "karaoke": false }),
+                          "fontScale": 0.8, "outline": 1.4, "frame": "solid", "frameColor": "#080a0e", "frameOpacity": 0.8, "frameRadius": 12.0, "borderWidth": 0.0, "showNext": false, "karaoke": false }),
         },
         Preset {
             name: "Karaoke night".into(),
             look: json!({ "layout": "stage", "align": "center", "valign": "middle", "font": "bahnschrift",
-                          "fontScale": 1.35, "outline": 1.2, "backdrop": false, "stageLines": 5, "karaoke": true }),
+                          "fontScale": 1.35, "outline": 1.2, "frame": "none", "borderWidth": 0.0, "stageLines": 5, "karaoke": true }),
         },
     ]
+}
+
+/// Old "backdrop" switch (dark box) -> solid theme background.
+pub fn migrate_look(v: &mut serde_json::Value) {
+    let Some(obj) = v.as_object_mut() else { return };
+    if let Some(old) = obj.remove("backdrop") {
+        if !obj.contains_key("frame") {
+            if old.as_bool() == Some(true) {
+                obj.insert("frame".into(), "solid".into());
+                obj.insert("frameColor".into(), "#080a0e".into());
+                obj.insert("frameOpacity".into(), 0.8.into());
+                obj.insert("frameRadius".into(), 12.0.into());
+            } else {
+                obj.insert("frame".into(), "none".into());
+            }
+        }
+    }
 }
 
 pub fn default_hotkeys() -> BTreeMap<String, String> {
@@ -241,16 +304,10 @@ impl Default for MxmSession {
 
 pub struct TrayItems {
     pub move_mode: CheckMenuItem<Wry>,
-    pub mini_mode: CheckMenuItem<Wry>,
-    pub hover_hide: CheckMenuItem<Wry>,
-    pub romanize: CheckMenuItem<Wry>,
-    pub translate: CheckMenuItem<Wry>,
-    pub karaoke: CheckMenuItem<Wry>,
+    pub classic: CheckMenuItem<Wry>,
     pub stage: CheckMenuItem<Wry>,
-    pub latin: CheckMenuItem<Wry>,
-    pub always_on_top: CheckMenuItem<Wry>,
+    pub mini: CheckMenuItem<Wry>,
     pub paused: CheckMenuItem<Wry>,
-    pub autostart: CheckMenuItem<Wry>,
 }
 
 pub struct Shared {
@@ -270,15 +327,33 @@ pub struct Shared {
     pub search: Mutex<Vec<Candidate>>,
     /// Registered global shortcut id -> action.
     pub hotkey_ids: Mutex<HashMap<u32, String>>,
+    /// Battery saver active right now (see power.rs).
+    pub low_power: std::sync::atomic::AtomicBool,
     pub http: reqwest::Client,
     pub data_dir: PathBuf,
 }
 
 impl Shared {
+    pub fn low_power(&self) -> bool {
+        self.low_power.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     pub fn load_settings(data_dir: &PathBuf) -> Settings {
         let mut s: Settings = std::fs::read_to_string(data_dir.join("settings.json"))
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .map(|mut v| {
+                migrate_look(&mut v);
+                if let Some(list) = v.get_mut("presets").and_then(|p| p.as_array_mut()) {
+                    for p in list {
+                        if let Some(look) = p.get_mut("look") {
+                            migrate_look(look);
+                        }
+                    }
+                }
+                v
+            })
+            .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
         s.move_mode = false;
         for (action, keys) in default_hotkeys() {
@@ -322,5 +397,29 @@ impl Shared {
 
     pub fn offset_for(&self, key: &str) -> f64 {
         self.offsets.lock().unwrap().get(key).copied().unwrap_or(0.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_backdrop_becomes_solid_frame() {
+        let mut v = serde_json::json!({ "backdrop": true, "fontScale": 1.2 });
+        migrate_look(&mut v);
+        assert_eq!(v["frame"], "solid");
+        assert!(v.get("backdrop").is_none());
+        let mut off = serde_json::json!({ "backdrop": false });
+        migrate_look(&mut off);
+        assert_eq!(off["frame"], "none");
+    }
+
+    #[test]
+    fn unknown_and_missing_settings_use_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"fontScale": 1.5, "someOldKey": 3}"#).unwrap();
+        assert_eq!(s.font_scale, 1.5);
+        assert_eq!(s.layout, Settings::default().layout);
+        assert_eq!(s.power_mode, "auto");
     }
 }

@@ -2,7 +2,7 @@
 :root {
   --fs: 1;
   --main: #ffffff;
-  --accent: #8fd3ff;
+  --accent: #6cffd4;
   --trans: #ffe2a6;
   --ol: 1;
   /* Windows fonts first, then the closest macOS fonts, then CJK fallbacks */
@@ -100,13 +100,33 @@
 .spacious .lyr .text { letter-spacing: .06em; word-spacing: .22em; line-height: 1.45; }
 .spacious .lyr .roman, .spacious .lyr .trans { letter-spacing: .04em; word-spacing: .16em; line-height: 1.5; }
 
-/* solid box behind lyrics for busy backgrounds */
-.backdrop #box, .backdrop .pv-classic, .backdrop .kline.now {
-  background: rgba(8, 10, 14, .8);
-  border-radius: 12px;
-  padding: calc(6px * var(--fs)) calc(16px * var(--fs));
+/* ---------- theme frame: background + border (see applyFrame in lyrics-render.js) ---------- */
+.framed[data-frame-fit="lyrics"] .frame-hug,
+.framed[data-frame-fit="window"] .frame-fill,
+.framed[data-frame-fit="window"].frame-fill {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  background: var(--f-bg);
+  border: var(--f-bw) var(--f-bs) var(--f-bc);
+  border-radius: var(--f-r);
+  box-shadow: var(--f-shadow);
 }
-.backdrop .lyr .text, .backdrop .lyr .roman, .backdrop .lyr .trans { filter: none; }
+.framed[data-frame-fit="lyrics"] .frame-hug { padding: calc(var(--f-pad) * .55) var(--f-pad); }
+.framed[data-frame-fit="window"] .frame-fill { padding: var(--f-pad); }
+/* album art behind the text, blurred */
+.framed[data-frame="art"][data-frame-fit="lyrics"] .frame-hug::before,
+.framed[data-frame="art"][data-frame-fit="window"] .frame-fill::before,
+.framed[data-frame="art"][data-frame-fit="window"].frame-fill::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: var(--f-art) center / cover;
+  filter: blur(18px) saturate(1.3) brightness(.7);
+  opacity: var(--f-art-op);
+  clip-path: inset(0 round var(--f-r));
+}
+/* a filled background makes the text halo unnecessary */
+.frame-dense .lyr :is(.text, .roman, .trans) { filter: none; }
 
 /* smooth line change: the old line leaves upward */
 .leaving { position: absolute; margin: 0; pointer-events: none; animation: leave .34s ease forwards; }

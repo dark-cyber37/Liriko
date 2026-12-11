@@ -2,12 +2,16 @@
 
 #[cfg(windows)]
 mod contrast;
+mod discord;
 mod enrich;
 mod hotkeys;
 mod hover;
+mod jadict;
+mod log;
 mod lyrics;
 mod musixmatch;
 mod playback;
+mod power;
 mod screen;
 // "now playing" source: Windows media controls, or Spotify/Music on macOS
 #[cfg(windows)]
@@ -21,7 +25,9 @@ mod smtc {
     pub fn run(_app: tauri::AppHandle, _sh: std::sync::Arc<crate::state::Shared>) {}
 }
 mod state;
+mod translit;
 mod tray;
+mod update;
 mod util;
 
 use state::{Candidates, LyricsPayload, MxmSession, Settings, Shared, WinRect};
@@ -118,7 +124,7 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
     };
     let title = sh.current_track().map(|t| t.title).unwrap_or_default();
     let (icon, tip): (&[u8], String) = if paused {
-        (TRAY_HIDDEN, "Liriko: lyrics hidden (Ctrl+Alt+L to show)".into())
+        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
     } else {
         match status.as_str() {
             "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
@@ -130,8 +136,10 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
     if let Ok(img) = tauri::image::Image::from_bytes(icon) {
         let _ = tray.set_icon(Some(img));
     }
-    let tip: String = tip.chars().take(120).collect();
-    let _ = tray.set_tooltip(Some(tip));
+    // second line teaches the clicks (Windows tooltips are cut at ~127 characters)
+    let hint = if paused { "Click to show lyrics · Double-click: Settings" } else { "Click to hide lyrics · Double-click: Settings" };
+    let first: String = tip.chars().take(120 - hint.len().min(60)).collect();
+    let _ = tray.set_tooltip(Some(format!("{first}\n{hint}")));
 }
 
 pub fn toggle_layout(s: &mut Settings) {
@@ -171,6 +179,18 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
         f(&mut g);
         (old, g.clone())
     };
+
+    if old.skipped_update != new.skipped_update || old.update_snooze_until != new.update_snooze_until {
+        tray::rebuild(app, sh);
+    }
+    if old.power_mode != new.power_mode {
+        power::refresh(app, sh);
+    }
+    if old.ui_theme != new.ui_theme {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.set_theme(ui_theme(&new.ui_theme));
+        }
+    }
 
     if let Some(win) = app.get_webview_window("main") {
         if old.mini_mode != new.mini_mode {
@@ -215,7 +235,7 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
 
     sh.save_settings();
     let current = sh.settings.lock().unwrap().clone();
-    if old.presets != new.presets {
+    if old.presets != new.presets || old.hotkeys != new.hotkeys {
         tray::rebuild(app, sh);
     }
     tray::sync(sh, &current);
@@ -261,6 +281,24 @@ fn move_to_preset_impl(app: &AppHandle, sh: &Arc<Shared>, preset: &str) {
     }
 }
 
+/// Open Settings on one page ("window", "lyrics", ...).
+pub fn open_settings_at(app: &AppHandle, tab: &str) -> tauri::Result<()> {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.emit("goto", tab);
+        return open_settings_window(app);
+    }
+    *PENDING_TAB.lock().unwrap() = Some(tab.to_string());
+    open_settings_window(app)
+}
+
+/// Tab to show when the settings page asks on start (see `start_tab`).
+static PENDING_TAB: Mutex<Option<String>> = Mutex::new(None);
+
+#[tauri::command]
+fn start_tab() -> Option<String> {
+    PENDING_TAB.lock().unwrap().take()
+}
+
 pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.unminimize();
@@ -268,14 +306,25 @@ pub fn open_settings_window(app: &AppHandle) -> tauri::Result<()> {
         let _ = w.set_focus();
         return Ok(());
     }
+    let theme = ui_theme(&app.state::<Arc<Shared>>().settings.lock().unwrap().ui_theme);
     tauri::WebviewWindowBuilder::new(app, "settings", tauri::WebviewUrl::App("settings.html".into()))
         .title("Liriko Settings")
-        .inner_size(880.0, 700.0)
-        .min_inner_size(560.0, 520.0)
+        .inner_size(1080.0, 740.0)
+        .min_inner_size(720.0, 560.0)
         .resizable(true)
+        .theme(theme)
         .center()
         .build()?;
     Ok(())
+}
+
+/// Title bar theme for the settings window: None follows Windows.
+fn ui_theme(v: &str) -> Option<tauri::Theme> {
+    match v {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
 }
 
 pub fn hotkey(app: &AppHandle, sh: &Arc<Shared>, action: &str) {
@@ -317,6 +366,8 @@ fn get_snapshot(sh: State<'_, Arc<Shared>>) -> serde_json::Value {
 pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Value) -> Result<(), String> {
     let cur = sh.settings.lock().unwrap().clone();
     let mut v = serde_json::to_value(&cur).map_err(|e| e.to_string())?;
+    let mut patch = patch.clone();
+    state::migrate_look(&mut patch);
     if let (Some(obj), Some(p)) = (v.as_object_mut(), patch.as_object()) {
         for (k, val) in p {
             if k != "moveMode" {
@@ -331,6 +382,28 @@ pub fn patch_settings(app: &AppHandle, sh: &Arc<Shared>, patch: &serde_json::Val
     }
     next.outline = next.outline.clamp(0.0, 3.0);
     next.stage_lines = next.stage_lines.clamp(3, 9);
+    next.frame_opacity = next.frame_opacity.clamp(0.0, 1.0);
+    next.frame_radius = next.frame_radius.clamp(0.0, 48.0);
+    next.frame_padding = next.frame_padding.clamp(0.0, 48.0);
+    next.border_width = next.border_width.clamp(0.0, 8.0);
+    if !matches!(next.frame.as_str(), "none" | "solid" | "gradient" | "glass" | "art") {
+        next.frame = "none".into();
+    }
+    if !matches!(next.discord.as_str(), "off" | "song" | "lyrics") {
+        next.discord = "off".into();
+    }
+    if !matches!(next.power_mode.as_str(), "auto" | "always" | "off") {
+        next.power_mode = "auto".into();
+    }
+    if !matches!(next.ui_theme.as_str(), "system" | "light" | "dark") {
+        next.ui_theme = "system".into();
+    }
+    if !matches!(next.frame_fit.as_str(), "lyrics" | "window") {
+        next.frame_fit = "lyrics".into();
+    }
+    if !matches!(next.border_style.as_str(), "solid" | "dashed" | "dotted" | "double") {
+        next.border_style = "solid".into();
+    }
     next.idle_hide_secs = next.idle_hide_secs.min(3600);
     if !matches!(next.layout.as_str(), "classic" | "stage") {
         next.layout = cur.layout.clone();
@@ -442,6 +515,83 @@ fn tap_sync(app: AppHandle, sh: State<'_, Arc<Shared>>) {
     lyrics::tap_sync(&app, sh.inner());
 }
 
+/// Factory defaults, so the settings window can offer "reset" per setting.
+#[tauri::command]
+fn update_state() -> update::UpdateState {
+    update::state()
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<update::UpdateState, ()> {
+    Ok(update::check(&app, sh.inner()).await)
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
+#[tauri::command]
+fn open_release(url: String) -> Result<(), String> {
+    update::open_page(&url)
+}
+
+/// JavaScript errors from the windows go into the same local log.
+#[tauri::command]
+fn log_error(window: tauri::WebviewWindow, message: String) {
+    let msg: String = message.chars().take(2000).collect();
+    log::write("JS", &format!("[{}] {msg}", window.label()));
+}
+
+#[tauri::command]
+fn crash_report() -> String {
+    log::report()
+}
+
+/// Japanese dictionary row in Settings.
+#[tauri::command]
+fn dict_status() -> serde_json::Value {
+    serde_json::json!({ "source": jadict::source(), "sizeMb": jadict::DICT_MB })
+}
+
+#[tauri::command]
+async fn dict_download(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<(), String> {
+    let http = sh.http.clone();
+    let mut last = 0u64;
+    jadict::download(&http, |done, total| {
+        // about every 2% is enough for a progress bar
+        if done - last > total / 50 || done >= total {
+            last = done;
+            let _ = app.emit("dict_progress", serde_json::json!({ "done": done, "total": total }));
+        }
+    })
+    .await?;
+    // songs already shown get the better romaji
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(())
+}
+
+#[tauri::command]
+fn dict_remove() -> Result<(), String> {
+    jadict::remove()
+}
+
+#[tauri::command]
+fn power_state(sh: State<'_, Arc<Shared>>) -> serde_json::Value {
+    serde_json::json!({ "low": sh.low_power(), "battery": power::on_battery() })
+}
+
+#[tauri::command]
+fn settings_defaults() -> serde_json::Value {
+    serde_json::to_value(Settings::default()).unwrap_or_default()
+}
+
+/// Window chrome info for the settings page (kept for older pages; Mica removed).
+#[tauri::command]
+fn window_info() -> serde_json::Value {
+    serde_json::json!({ "mica": false })
+}
+
 /// Version and release channel ("stable", "beta", "dev", or "local" for your own builds).
 #[tauri::command]
 fn app_info(app: AppHandle) -> serde_json::Value {
@@ -449,6 +599,7 @@ fn app_info(app: AppHandle) -> serde_json::Value {
         "version": app.package_info().version.to_string(),
         "channel": option_env!("LIRIKO_CHANNEL").unwrap_or("local"),
         "build": option_env!("LIRIKO_BUILD").unwrap_or(""),
+        "discord": !discord::CLIENT_ID.is_empty(),
     })
 }
 
@@ -474,10 +625,13 @@ fn main() {
     };
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("cache"))?;
+            log::init(&data_dir);
+            jadict::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
             let offsets = Shared::load_offsets(&data_dir);
@@ -499,6 +653,7 @@ fn main() {
                 last_move: Mutex::new(None),
                 search: Mutex::new(Vec::new()),
                 hotkey_ids: Mutex::new(Default::default()),
+                low_power: Default::default(),
                 http,
                 data_dir,
             });
@@ -563,6 +718,18 @@ fn main() {
                 let (a, s) = (handle.clone(), sh.clone());
                 std::thread::spawn(move || hover::run(a, s));
             }
+            {
+                let (a, s) = (handle.clone(), sh.clone());
+                std::thread::spawn(move || power::run(a, s));
+            }
+            {
+                let (a, s) = (handle.clone(), sh.clone());
+                std::thread::spawn(move || update::run(a, s));
+            }
+            {
+                let s = sh.clone();
+                std::thread::spawn(move || discord::run(s));
+            }
             #[cfg(windows)]
             {
                 let (a, s) = (handle.clone(), sh.clone());
@@ -597,6 +764,19 @@ fn main() {
             hotkey_problems,
             platform,
             app_info,
+            settings_defaults,
+            window_info,
+            power_state,
+            dict_status,
+            log_error,
+            update_state,
+            update_check,
+            open_release,
+            update_install,
+            start_tab,
+            crash_report,
+            dict_download,
+            dict_remove,
             tap_sync,
             lock_window
         ])

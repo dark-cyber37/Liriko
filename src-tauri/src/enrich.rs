@@ -1,14 +1,45 @@
 //! Romanization + English translation via Google's public translate endpoint
 //! (dt=t gives translation, dt=rm gives source transliteration for ja/ko/zh...).
 
-use crate::state::Settings;
-use crate::util;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub struct Enriched {
+/// Romanization + translation for one set of lyric lines, saved per song so a replay
+/// needs no network. `*_ok` false = something failed (rate limit, offline): retry later.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Memo {
+    pub sig: String,
+    /// The lines themselves (lets you read the cache file; used by the local debug script).
+    #[serde(default)]
+    pub texts: Vec<String>,
     pub lang: Option<String>,
     pub roman: Vec<Option<String>>,
     pub trans: Vec<Option<String>>,
+    /// Per line: romanization came from Google (trusted), not the offline fallback.
+    #[serde(default)]
+    pub roman_firm: Vec<bool>,
+    pub roman_ok: bool,
+    pub trans_ok: bool,
+    pub at_ms: i64,
+}
+
+impl Memo {
+    /// Nothing left to fetch for these needs.
+    pub fn complete(&self, need_roman: bool) -> bool {
+        self.trans_ok && (self.roman_ok || !need_roman)
+    }
+}
+
+/// Stable fingerprint of the lines (FNV-1a), so a memo is only reused for the same lyrics.
+pub fn signature(texts: &[String]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for t in texts {
+        for b in t.trim().bytes().chain(std::iter::once(b'\n')) {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    format!("{:016x}", h)
 }
 
 const CHUNK_CHARS: usize = 1500;
@@ -26,6 +57,8 @@ async fn translate_chunk(http: &reqwest::Client, q: &str) -> Result<(Option<Stri
         .header("User-Agent", "Mozilla/5.0")
         .send()
         .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
         .map_err(|e| e.to_string())?
         .json()
         .await
@@ -55,11 +88,79 @@ fn split_lines(s: &str, n: usize) -> Option<Vec<String>> {
     }
 }
 
-pub async fn run(http: &reqwest::Client, texts: &[String], s: &Settings) -> Result<Enriched, String> {
+enum Single {
+    Got(String),
+    Empty,
+    /// Network error or Google said no (429 rate limit): stop asking for this song.
+    Blocked,
+}
+
+/// Romanization for a single line (used when the batch result can't be split per line).
+async fn google_roman_line(http: &reqwest::Client, line: &str) -> Single {
+    let resp = http
+        .post("https://translate.googleapis.com/translate_a/single")
+        .query(&[("client", "gtx"), ("sl", "auto"), ("tl", "en"), ("dt", "rm")])
+        .form(&[("q", line)])
+        .header("User-Agent", "Mozilla/5.0")
+        .send()
+        .await;
+    let Ok(resp) = resp else { return Single::Blocked };
+    if !resp.status().is_success() {
+        return Single::Blocked;
+    }
+    let Ok(v) = resp.json::<Value>().await else { return Single::Empty };
+    let mut roman = String::new();
+    for seg in v[0].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+        if let Some(r) = seg[3].as_str() {
+            roman.push_str(r);
+        }
+    }
+    let roman = roman.split_whitespace().collect::<Vec<_>>().join(" ");
+    if !roman.is_empty() && roman != line.trim() {
+        Single::Got(roman)
+    } else {
+        Single::Empty
+    }
+}
+
+async fn pause(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms))).await;
+}
+
+/// Instant offline romanization (no network), shown while Google is still answering.
+pub fn offline(texts: &[String]) -> Memo {
+    let japanese = texts.iter().any(|t| crate::translit::has_kana(t));
+    Memo {
+        sig: signature(texts),
+        roman: texts
+            .iter()
+            .map(|t| if crate::translit::needs_roman(t) { crate::translit::romanize(t.trim(), japanese) } else { None })
+            .collect(),
+        trans: vec![None; texts.len()],
+        ..Default::default()
+    }
+}
+
+/// Most lines we look up one by one per song (keeps request count sane).
+const MAX_SINGLE_LOOKUPS: usize = 60;
+
+/// Fill in romanization + translation for `texts`, starting from what `prior` already has.
+/// Always returns a memo (possibly partial); never throws away earlier results.
+pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
     let n = texts.len();
-    let mut roman: Vec<Option<String>> = vec![None; n];
-    let mut trans: Vec<Option<String>> = vec![None; n];
-    let mut lang: Option<String> = None;
+    let sig = signature(texts);
+    let prior = prior.filter(|m| m.sig == sig && m.roman.len() == n && m.trans.len() == n);
+    let mut memo = prior.cloned().unwrap_or(Memo {
+        sig,
+        roman: vec![None; n],
+        trans: vec![None; n],
+        ..Default::default()
+    });
+    if memo.roman_firm.len() != n {
+        memo.roman_firm = vec![false; n];
+    }
+    memo.at_ms = crate::util::now_ms();
+    memo.texts = texts.iter().map(|t| t.trim().to_string()).collect();
 
     // Unique lyric lines only (choruses repeat a lot).
     let mut uniq: Vec<String> = Vec::new();
@@ -69,60 +170,152 @@ pub async fn run(http: &reqwest::Client, texts: &[String], s: &Settings) -> Resu
             uniq.push(t);
         }
     }
-
-    let mut chunks: Vec<Vec<String>> = vec![Vec::new()];
-    let mut size = 0;
-    for u in uniq {
-        if size + u.len() > CHUNK_CHARS && !chunks.last().unwrap().is_empty() {
-            chunks.push(Vec::new());
-            size = 0;
-        }
-        size += u.len() + 1;
-        chunks.last_mut().unwrap().push(u);
-    }
+    let idx_of = |line: &str| texts.iter().position(|t| t.trim() == line);
+    let firm = |m: &Memo, line: &str| idx_of(line).map_or(false, |i| m.roman_firm[i] && m.roman[i].is_some());
 
     let mut map_trans: Vec<(String, String)> = Vec::new();
-    let mut map_roman: Vec<(String, String)> = Vec::new();
-    for chunk in chunks.iter().filter(|c| !c.is_empty()) {
-        let q = chunk.join("\n");
-        let (l, t, r) = translate_chunk(http, &q).await?;
-        if lang.is_none() {
-            lang = l;
+    // line -> (romanization, from Google?)
+    let mut map_roman: Vec<(String, String, bool)> = Vec::new();
+    let mut google_ok = memo.trans_ok;
+
+    // 1) Google, whole song in a few requests (skipped when translation is already saved).
+    if !memo.trans_ok || (need_roman && !memo.roman_ok) {
+        let mut chunks: Vec<Vec<String>> = vec![Vec::new()];
+        let mut size = 0;
+        for u in uniq.iter() {
+            if size + u.len() > CHUNK_CHARS && !chunks.last().unwrap().is_empty() {
+                chunks.push(Vec::new());
+                size = 0;
+            }
+            size += u.len() + 1;
+            chunks.last_mut().unwrap().push(u.clone());
         }
-        if let Some(lines) = split_lines(&t, chunk.len()) {
-            map_trans.extend(chunk.iter().cloned().zip(lines));
+        let mut all_ok = true;
+        for chunk in chunks.iter().filter(|c| !c.is_empty()) {
+            let q = chunk.join("\n");
+            match translate_chunk(http, &q).await {
+                Ok((l, t, r)) => {
+                    google_ok = true;
+                    if memo.lang.is_none() {
+                        memo.lang = l.map(|c| c.to_lowercase().split('-').next().unwrap_or("").to_string()).filter(|c| !c.is_empty());
+                    }
+                    match split_lines(&t, chunk.len()) {
+                        Some(lines) => map_trans.extend(chunk.iter().cloned().zip(lines)),
+                        None => all_ok = false,
+                    }
+                    if let Some(lines) = split_lines(&r, chunk.len()) {
+                        map_roman.extend(chunk.iter().cloned().zip(lines).map(|(k, v)| (k, v, true)));
+                    }
+                }
+                Err(e) => {
+                    crate::log::write("GOOGLE", &format!("batch failed: {e}"));
+                    all_ok = false;
+                    break; // offline or rate-limited: don't keep hammering
+                }
+            }
         }
-        if let Some(lines) = split_lines(&r, chunk.len()) {
-            map_roman.extend(chunk.iter().cloned().zip(lines));
+        if all_ok && google_ok {
+            memo.trans_ok = true;
         }
     }
 
-    let code = lang.clone().unwrap_or_default().to_lowercase();
-    let base = code.split('-').next().unwrap_or("").to_string();
-    let want_trans = s.translate && !base.is_empty() && base != "en" && !s.excluded_langs.iter().any(|e| e.eq_ignore_ascii_case(&base));
-    let roman_lang = matches!(base.as_str(), "ja" | "ko" | "zh" | "ru" | "uk" | "el" | "th" | "hi" | "ar" | "fa" | "he");
-    let want_roman = (s.romanize || s.latin_first) && roman_lang;
+    // 2) + 3) romanization for every non-Latin line still missing one:
+    //    saved result, batch result, Google line by line, then the offline romanizer.
+    if need_roman {
+        let song_is_japanese = memo.lang.as_deref() == Some("ja") || uniq.iter().any(|l| crate::translit::has_kana(l));
+        let mut singles = 0;
+        let mut blocked = !google_ok;
+        let mut all_google = true;
+        for line in uniq.iter().filter(|l| crate::translit::needs_roman(l)) {
+            if firm(&memo, line) {
+                continue;
+            }
+            if map_roman.iter().any(|(k, v, _)| k == line && !v.is_empty() && v != line) {
+                continue;
+            }
+            let mut r = None;
+            let mut from_google = false;
+            let mut answered = false;
+            // Japanese with the offline dictionary: no need to ask Google line by line.
+            if song_is_japanese && crate::jadict::available() {
+                if let Some(v) = crate::translit::romanize(line, true) {
+                    map_roman.retain(|(k, _, _)| k != line);
+                    map_roman.push((line.clone(), v, false));
+                    continue;
+                }
+            }
+            if !blocked && singles < MAX_SINGLE_LOOKUPS {
+                if singles > 0 {
+                    pause(120).await; // gentle on Google
+                }
+                singles += 1;
+                match google_roman_line(http, line).await {
+                    Single::Got(v) => {
+                        r = Some(v);
+                        from_google = true;
+                        answered = true;
+                    }
+                    Single::Empty => answered = true, // Google has none: asking again won't help
+                    Single::Blocked => {
+                        crate::log::write("GOOGLE", "line lookup refused (rate limit or offline)");
+                        blocked = true;
+                    }
+                }
+            }
+            if !answered {
+                all_google = false;
+            }
+            if r.is_none() {
+                // offline romanizer, else whatever we had before
+                r = crate::translit::romanize(line, song_is_japanese)
+                    .or_else(|| idx_of(line).and_then(|i| memo.roman[i].clone()));
+            }
+            if let Some(r) = r {
+                map_roman.retain(|(k, _, _)| k != line);
+                map_roman.push((line.clone(), r, from_google));
+            }
+        }
+        memo.roman_ok = google_ok && all_google && !blocked;
+    }
 
     for (i, text) in texts.iter().enumerate() {
         let key = text.trim();
-        if want_trans {
-            if let Some((_, v)) = map_trans.iter().find(|(k, _)| k == key) {
-                if !v.is_empty() && !v.eq_ignore_ascii_case(key) {
-                    trans[i] = Some(v.clone());
-                }
+        if let Some((_, v)) = map_trans.iter().find(|(k, _)| k == key) {
+            if !v.is_empty() && !v.eq_ignore_ascii_case(key) {
+                memo.trans[i] = Some(v.clone());
             }
         }
-        if want_roman {
-            let mut r = map_roman.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
-            if r.as_deref().map_or(true, str::is_empty) && util::has_hangul(key) {
-                r = Some(util::romanize_hangul(key));
-            }
-            if let Some(r) = r {
-                if !r.is_empty() && r != key {
-                    roman[i] = Some(r);
+        // Latin lines (e.g. English lines in a Japanese song) need no romanization.
+        if need_roman && crate::translit::needs_roman(key) {
+            if let Some((_, v, g)) = map_roman.iter().find(|(k, _, _)| k == key) {
+                if !v.is_empty() && v != key {
+                    memo.roman[i] = Some(v.clone());
+                    memo.roman_firm[i] = *g;
                 }
             }
         }
     }
-    Ok(Enriched { lang: if base.is_empty() { None } else { Some(base) }, roman, trans })
+    memo
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signature_ignores_outer_spaces_but_not_order() {
+        let a = vec!["夜明け ".to_string(), "Hello".to_string()];
+        let b = vec!["夜明け".to_string(), " Hello".to_string()];
+        let c = vec!["Hello".to_string(), "夜明け".to_string()];
+        assert_eq!(signature(&a), signature(&b));
+        assert_ne!(signature(&a), signature(&c));
+    }
+
+    #[test]
+    fn offline_romanizes_only_non_latin_lines() {
+        let m = offline(&["きみのこえ".to_string(), "Hello".to_string()]);
+        assert!(m.roman[0].is_some());
+        assert!(m.roman[1].is_none());
+        assert!(!m.complete(true));
+    }
 }

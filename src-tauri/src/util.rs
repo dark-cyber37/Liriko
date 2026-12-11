@@ -214,10 +214,6 @@ pub fn romanize_hangul(s: &str) -> String {
     out
 }
 
-pub fn has_hangul(s: &str) -> bool {
-    s.chars().any(|c| (0xAC00..=0xD7A3).contains(&(c as u32)))
-}
-
 pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity((data.len() + 2) / 3 * 4);

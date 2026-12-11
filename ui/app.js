@@ -1,9 +1,13 @@
 // Liriko overlay: draws lyrics from data pushed by the Rust side.
 const { invoke } = window.__TAURI__.core;
+
+// Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
+addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
 
-const DEFAULT_ACCENT = "#8fd3ff";
+const DEFAULT_ACCENT = "#6cffd4";
 
 let track = null;
 let lyr = { status: "idle", lines: [], offset: 0 };
@@ -114,8 +118,12 @@ function render() {
   if (mArtist.textContent !== artist) mArtist.textContent = artist;
 }
 
+function currentArtUrl() {
+  return art && track && art.trackId === track.id ? art.url : "";
+}
 async function applyArt() {
-  const url = art && track && art.trackId === track.id ? art.url : "";
+  const url = currentArtUrl();
+  R.applyFrame(body, settings, url);
   if (url) cover.src = url; else cover.removeAttribute("src");
   const accent = settings.artColors && url ? await R.pickAccent(url, DEFAULT_ACCENT) : DEFAULT_ACCENT;
   document.documentElement.style.setProperty("--accent", accent);
@@ -159,7 +167,7 @@ function applySettings(s) {
   body.classList.toggle("mini", !!settings.miniMode);
   body.classList.toggle("no-next", settings.showNext === false);
   body.classList.toggle("spacious", !!settings.spacious);
-  body.classList.toggle("backdrop", !!settings.backdrop);
+  R.applyFrame(body, settings, currentArtUrl());
   if (settings.moveMode) body.classList.remove("hovered");
   if (prevArt !== settings.artColors) applyArt();
   classic.reset();
@@ -172,16 +180,18 @@ function applyOutline() {
   const base = settings.outline ?? 1;
   const boost = luma >= 0 ? 1 + Math.max(0, luma - 0.45) * 2.6 : 1;
   document.documentElement.style.setProperty("--ol", (base * boost).toFixed(2));
-  body.classList.toggle("bright-bg", luma > 0.72 && !settings.backdrop);
+  body.classList.toggle("bright-bg", luma > 0.72 && !body.classList.contains("frame-dense"));
 }
 
 // Tell Rust where the lyrics are, so "hide on hover" only reacts to them.
 let lastRect = "";
 function reportHitRect() {
-  const el = settings.miniMode ? card : settings.layout === "stage" ? kstage : box;
+  const hug = body.classList.contains("framed") && settings.frameFit !== "window";
+  const el = settings.miniMode || hug ? card : settings.layout === "stage" ? kstage : box;
   // while the toolbar is open, the whole window counts, so you can reach the buttons
   const r = interactive ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : el.getBoundingClientRect();
   const has = (settings.miniMode || hasContent || statusEl.textContent) && !settings.paused;
+  body.classList.toggle("blank", !has);
   const v = has ? [r.left, r.top, r.width, r.height].map(Math.round) : [0, 0, 0, 0];
   const k = v.join(",");
   if (k !== lastRect) {
@@ -190,10 +200,19 @@ function reportHitRect() {
   }
 }
 
-function tick() {
+// Frame loop. Full speed while lyrics move; 4 fps when nothing can change
+// (paused, idle, hidden, fullscreen app); 30 fps in battery saver.
+let lowPower = false;
+let lastFrame = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  const still = settings.paused || body.classList.contains("music-paused") || !hasContent ||
+    body.classList.contains("idle") || body.classList.contains("fullscreen");
+  const gap = still && !settings.moveMode && !interactive ? 250 : lowPower ? 33 : 0;
+  if (now - lastFrame < gap) return;
+  lastFrame = now;
   render();
   reportHitRect();
-  requestAnimationFrame(tick);
 }
 
 document.addEventListener("mousedown", (e) => {
@@ -246,6 +265,8 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
   await listen("fullscreen", (e) => body.classList.toggle("fullscreen", !!e.payload));
+  await listen("low_power", (e) => { lowPower = !!e.payload; body.classList.toggle("low-power", lowPower); });
+  invoke("power_state").then((p) => { lowPower = !!p?.low; body.classList.toggle("low-power", lowPower); }).catch(() => {});
   await listen("backdrop_luma", (e) => { luma = Number(e.payload); applyOutline(); });
   await listen("interactive", (e) => {
     interactive = !!e.payload;
