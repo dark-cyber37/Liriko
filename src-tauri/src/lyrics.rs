@@ -266,8 +266,9 @@ pub struct CacheEntry {
 }
 
 impl CacheEntry {
+    /// Timed lyrics, or a track known to have no words (instrumental): nothing to retry for.
     pub fn has_synced(&self) -> bool {
-        self.list.iter().any(|c| c.synced.is_some() || c.richsync.is_some())
+        self.list.iter().any(|c| c.synced.is_some() || c.richsync.is_some() || c.instrumental)
     }
     pub fn has_words(&self) -> bool {
         self.list.iter().any(|c| c.richsync.is_some())
@@ -499,7 +500,9 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         memos.insert(0, memo.clone());
         memos.truncate(4);
         if let Ok(s) = serde_json::to_string(&memos) {
-            let _ = std::fs::write(p, s);
+            if let Err(e) = util::write_atomic(p, s.as_bytes()) {
+                crate::log::write("CACHE", &format!("save failed: {e}"));
+            }
         }
     }
     show_memo(&app, &sh, &track_id, idx, &mut payload, &memo, &settings);
@@ -808,6 +811,9 @@ mod tests {
         // karaoke asked, no word timings: wait 3 days
         assert!(!needs_refresh(&entry(true, false, true, true), 24 * H, true, true));
         assert!(needs_refresh(&entry(true, false, true, true), 73 * H, true, true));
+        // instrumental: nothing to find, never retried
+        let instr = CacheEntry { musixmatch: true, list: vec![Candidate { instrumental: true, ..Default::default() }], ..Default::default() };
+        assert!(!needs_refresh(&instr, 900 * H, true, false));
         // Musixmatch off: missing word timings can't be fixed, don't retry for them
         assert!(!needs_refresh(&entry(true, false, true, true), 900 * H, false, true));
     }

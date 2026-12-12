@@ -499,7 +499,8 @@ mod tests {
         crate::util::write_atomic(&f, b"one").unwrap();
         crate::util::write_atomic(&f, b"two").unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
-        assert!(!d.join("settings.json.tmp").exists());
+        let left: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(left.is_empty(), "no temp files left behind");
     }
 
     #[test]

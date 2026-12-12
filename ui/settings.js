@@ -763,7 +763,7 @@ function tick(now) {
   const e = live ? liveElapsed() : reduceMotion ? 1.9 : (now / 1000) % LOOP;
   const idx = R.lineIndex(src, e, track?.durationSec);
   const o = {
-    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate,
+    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate && !!settings.google,
     valign: settings.valign || "bottom", stageLines: settings.stageLines || 5, latinFirst: !!settings.latinFirst,
   };
   if (settings.layout === "stage") pvStage.render(src, e, idx, o);
