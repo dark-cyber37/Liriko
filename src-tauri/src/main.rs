@@ -630,7 +630,7 @@ fn main() {
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("cache"))?;
-            log::init(&data_dir);
+            log::init(&data_dir, &app.package_info().version.to_string());
             jadict::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
