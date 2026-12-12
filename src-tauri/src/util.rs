@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn now_ms() -> i64 {
@@ -247,4 +248,29 @@ pub fn sniff_image_mime(b: &[u8]) -> Option<&'static str> {
 /// Song key used for cache files and per-song offsets.
 pub fn song_key(artist: &str, title: &str) -> String {
     fnv_hex(&format!("{}|{}", normalize_text(artist), normalize_text(title)))
+}
+
+/// Write a file so that a crash or power cut leaves either the old or the new
+/// content, never a half-written file: write "<name>.tmp", flush it to disk, then
+/// rename it over the target (replaces it on Windows too).
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!("{name}.tmp"));
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
+/// Keep a copy of a file we could not read ("settings.json" -> "settings.bad.json"),
+/// so falling back to defaults never destroys the user's only copy.
+pub fn keep_bad_copy(path: &Path) {
+    let bad = path.with_extension("bad.json");
+    match std::fs::copy(path, &bad) {
+        Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", path.display(), bad.display())),
+        Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", path.display())),
+    }
 }
