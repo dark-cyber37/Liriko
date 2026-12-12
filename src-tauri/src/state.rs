@@ -348,13 +348,32 @@ pub fn migrate_sources(v: &mut serde_json::Value) {
     }
 }
 
+/// Text of a file saved by hand in any common encoding: UTF-8 with or without a BOM
+/// (Notepad "UTF-8 with BOM", PowerShell 5), or UTF-16 with a BOM (Notepad "Unicode").
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    let utf16 = |rest: &[u8], le: bool| {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|c| if le { u16::from_le_bytes([c[0], c[1]]) } else { u16::from_be_bytes([c[0], c[1]]) })
+            .collect();
+        String::from_utf16(&units).ok()
+    };
+    match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, true),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, false),
+        _ => String::from_utf8(bytes.to_vec()).ok(),
+    }
+}
+
 /// Read a JSON file. None when it doesn't exist yet (first run). A file that exists
-/// but is not valid JSON (cut off by a crash) is backed up first, then treated as missing.
+/// but can't be read as JSON (cut off by a crash, odd encoding) is backed up first,
+/// then treated as missing, so the next save never destroys the only copy.
 fn read_json(path: &Path) -> Option<serde_json::Value> {
-    let text = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&text) {
-        Ok(v) => Some(v),
-        Err(_) => {
+    let bytes = std::fs::read(path).ok()?;
+    match decode_text(&bytes).and_then(|t| serde_json::from_str(&t).ok()) {
+        Some(v) => Some(v),
+        None => {
             crate::util::keep_bad_copy(path);
             None
         }
@@ -548,6 +567,25 @@ mod tests {
         std::fs::write(d.join("settings.json"), r#"{"musixmatch": false, "google": true}"#).unwrap();
         let chosen = Shared::load_settings(&d);
         assert!(!chosen.musixmatch && chosen.google, "a saved choice is never overridden");
+    }
+
+    #[test]
+    fn hand_edited_files_in_other_encodings_still_load() {
+        let d = temp_dir("encodings");
+        let json = r#"{"layout": "stage"}"#;
+        let mut bom = vec![0xEF, 0xBB, 0xBF];
+        bom.extend_from_slice(json.as_bytes());
+        std::fs::write(d.join("settings.json"), &bom).unwrap();
+        assert_eq!(Shared::load_settings(&d).layout, "stage", "UTF-8 with BOM");
+
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend(json.encode_utf16().flat_map(|u| u.to_le_bytes()));
+        std::fs::write(d.join("settings.json"), &utf16).unwrap();
+        assert_eq!(Shared::load_settings(&d).layout, "stage", "UTF-16 (Notepad Unicode)");
+
+        std::fs::write(d.join("settings.json"), [0xC3, 0x28, 0x7B]).unwrap();
+        let _ = Shared::load_settings(&d);
+        assert!(d.join("settings.bad.json").exists(), "unreadable bytes are backed up, not overwritten");
     }
 
     #[test]
