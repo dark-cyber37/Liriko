@@ -31,14 +31,11 @@ mod update;
 mod util;
 
 use state::{Candidates, LyricsPayload, MxmSession, Settings, Shared, WinRect};
-use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 use tauri_plugin_global_shortcut::ShortcutState;
 
-/// Port used only to make sure a single Liriko runs at a time.
-const INSTANCE_PORT: u16 = 47613;
 const NORMAL_SIZE: (f64, f64) = (900.0, 190.0);
 const MINI_SIZE: (f64, f64) = (460.0, 150.0);
 
@@ -616,16 +613,12 @@ fn lock_window(app: AppHandle, sh: State<'_, Arc<Shared>>) {
 }
 
 fn main() {
-    // Single instance: if the port is taken, ping the running copy and quit.
-    let instance = match TcpListener::bind(("127.0.0.1", INSTANCE_PORT)) {
-        Ok(l) => l,
-        Err(_) => {
-            let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], INSTANCE_PORT).into(), Duration::from_millis(500));
-            return;
-        }
-    };
-
     tauri::Builder::default()
+        // First plugin, so a second copy quits before anything else starts.
+        // The running copy says hi instead (no fixed port another app could hold).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let _ = app.emit("toast", "Liriko is already running (tray icon)");
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -700,17 +693,6 @@ fn main() {
                 });
             }
 
-            // Another copy was started: just say hi from this one.
-            {
-                let a = handle.clone();
-                std::thread::spawn(move || {
-                    for conn in instance.incoming() {
-                        if conn.is_ok() {
-                            let _ = a.emit("toast", "Liriko is already running (tray icon)");
-                        }
-                    }
-                });
-            }
             {
                 let (a, s) = (handle.clone(), sh.clone());
                 std::thread::spawn(move || smtc::run(a, s));
