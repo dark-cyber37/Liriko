@@ -76,7 +76,7 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
         };
 
         // About once a second: is a fullscreen game/video in front on our screen?
-        if tick % 25 == 0 {
+        if tick.is_multiple_of(25) {
             let now_fs = hide_fullscreen
                 && !move_mode
                 && match (win.outer_position(), win.outer_size()) {
@@ -119,7 +119,7 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
                 .last_move
                 .lock()
                 .unwrap()
-                .map_or(false, |t| t.elapsed() > Duration::from_millis(350));
+                .is_some_and(|t| t.elapsed() > Duration::from_millis(350));
             if settled {
                 *sh.last_move.lock().unwrap() = None;
                 if crate::screen::snap(&win) {

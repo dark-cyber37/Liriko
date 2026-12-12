@@ -26,8 +26,8 @@ impl Publisher {
         let prev = sh.current_track();
         match (snapshot, prev) {
             (Some(t), prev) => {
-                let changed = prev.as_ref().map_or(true, |p| p.id != t.id);
-                let drift = prev.as_ref().map_or(true, |p| {
+                let changed = prev.as_ref().is_none_or(|p| p.id != t.id);
+                let drift = prev.as_ref().is_none_or(|p| {
                     let predicted = p.elapsed_sec
                         + if p.playing { (t.sampled_at_ms - p.sampled_at_ms) as f64 / 1000.0 } else { 0.0 };
                     p.playing != t.playing || (predicted - t.elapsed_sec).abs() > 1.0
@@ -79,7 +79,7 @@ pub fn set_art(app: &AppHandle, sh: &Shared, track_id: &str, url: String) {
 
 /// Poll interval: quick while playing, relaxed otherwise.
 pub fn poll_delay(sh: &Shared) -> Duration {
-    let playing = sh.track.lock().unwrap().as_ref().map_or(false, |t| t.playing);
+    let playing = sh.track.lock().unwrap().as_ref().is_some_and(|t| t.playing);
     let slow = sh.low_power();
     Duration::from_millis(match (playing, slow) {
         (true, false) => 400,

@@ -55,7 +55,7 @@ fn load() -> (Option<Segmenter>, &'static str) {
     }
     if let Some(dir) = DATA_DIR.get().map(|d| dict_dir(d)) {
         if dir.join("metadata.json").is_file() {
-            if let Some(Ok(d)) = dir.to_str().map(|p| load_dictionary(p)) {
+            if let Some(Ok(d)) = dir.to_str().map(load_dictionary) {
                 return (Some(Segmenter::new(Mode::Normal, d, None)), "downloaded");
             }
         }

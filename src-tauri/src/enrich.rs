@@ -81,7 +81,7 @@ fn split_lines(s: &str, n: usize) -> Option<Vec<String>> {
     let parts: Vec<String> = s.split('\n').map(|l| l.trim().to_string()).collect();
     if parts.len() == n {
         Some(parts)
-    } else if parts.len() == n + 1 && parts.last().map_or(false, |l| l.is_empty()) {
+    } else if parts.len() == n + 1 && parts.last().is_some_and(|l| l.is_empty()) {
         Some(parts[..n].to_vec())
     } else {
         None
@@ -171,7 +171,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
         }
     }
     let idx_of = |line: &str| texts.iter().position(|t| t.trim() == line);
-    let firm = |m: &Memo, line: &str| idx_of(line).map_or(false, |i| m.roman_firm[i] && m.roman[i].is_some());
+    let firm = |m: &Memo, line: &str| idx_of(line).is_some_and(|i| m.roman_firm[i] && m.roman[i].is_some());
 
     let mut map_trans: Vec<(String, String)> = Vec::new();
     // line -> (romanization, from Google?)
