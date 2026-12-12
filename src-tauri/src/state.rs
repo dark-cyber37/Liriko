@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use std::sync::Mutex;
 use tauri::menu::CheckMenuItem;
@@ -333,16 +333,70 @@ pub struct Shared {
     pub data_dir: PathBuf,
 }
 
+/// Read a JSON file. None when it doesn't exist yet (first run). A file that exists
+/// but is not valid JSON (cut off by a crash) is backed up first, then treated as missing.
+fn read_json(path: &Path) -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(path).ok()?;
+    match serde_json::from_str(&text) {
+        Ok(v) => Some(v),
+        Err(_) => {
+            keep_bad_copy(path);
+            None
+        }
+    }
+}
+
+fn keep_bad_copy(path: &Path) {
+    crate::util::keep_bad_copy(path);
+}
+
+/// settings.json is valid JSON but doesn't fit Settings (e.g. one value has the wrong
+/// type after a downgrade or a hand edit). Decide what survives.
+fn salvage_settings(v: &serde_json::Value) -> Settings {
+    use serde_json::Value;
+    // Not even an object: nothing to rescue (the backup still has it).
+    let (Some(user), Ok(Value::Object(mut base))) = (v.as_object(), serde_json::to_value(Settings::default())) else {
+        return Settings::default();
+    };
+    let fits = |obj: &serde_json::Map<String, Value>| serde_json::from_value::<Settings>(Value::Object(obj.clone())).is_ok();
+    for (key, val) in user {
+        let mut trial = base.clone();
+        trial.insert(key.clone(), val.clone());
+        if fits(&trial) {
+            base = trial;
+            continue;
+        }
+        // Lists the user built by hand: keep the good entries, drop only the broken ones.
+        let partial = match (key.as_str(), val) {
+            ("presets", Value::Array(items)) => Some(Value::Array(
+                items.iter().filter(|p| serde_json::from_value::<Preset>((*p).clone()).is_ok()).cloned().collect(),
+            )),
+            ("hotkeys", Value::Object(map)) => {
+                Some(Value::Object(map.iter().filter(|(_, k)| k.is_string()).map(|(a, k)| (a.clone(), k.clone())).collect()))
+            }
+            _ => None,
+        };
+        if let Some(p) = partial {
+            let mut trial = base.clone();
+            trial.insert(key.clone(), p);
+            if fits(&trial) {
+                base = trial;
+            }
+        }
+    }
+    serde_json::from_value(Value::Object(base)).unwrap_or_default()
+}
+
 impl Shared {
     pub fn low_power(&self) -> bool {
         self.low_power.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    pub fn load_settings(data_dir: &PathBuf) -> Settings {
-        let mut s: Settings = std::fs::read_to_string(data_dir.join("settings.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-            .map(|mut v| {
+    pub fn load_settings(data_dir: &Path) -> Settings {
+        let path = data_dir.join("settings.json");
+        let mut s = match read_json(&path) {
+            None => Settings::default(),
+            Some(mut v) => {
                 migrate_look(&mut v);
                 if let Some(list) = v.get_mut("presets").and_then(|p| p.as_array_mut()) {
                     for p in list {
@@ -351,10 +405,12 @@ impl Shared {
                         }
                     }
                 }
-                v
-            })
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
+                serde_json::from_value(v.clone()).unwrap_or_else(|_| {
+                    keep_bad_copy(&path);
+                    salvage_settings(&v)
+                })
+            }
+        };
         s.move_mode = false;
         for (action, keys) in default_hotkeys() {
             s.hotkeys.entry(action).or_insert(keys);
@@ -369,21 +425,30 @@ impl Shared {
         let mut s = self.settings.lock().unwrap().clone();
         s.move_mode = false;
         if let Ok(text) = serde_json::to_string_pretty(&s) {
-            let _ = std::fs::write(self.data_dir.join("settings.json"), text);
+            if let Err(e) = crate::util::write_atomic(&self.data_dir.join("settings.json"), text.as_bytes()) {
+                crate::log::write("SETTINGS", &format!("could not save settings: {e}"));
+            }
         }
     }
 
-    pub fn load_offsets(data_dir: &PathBuf) -> HashMap<String, f64> {
-        std::fs::read_to_string(data_dir.join("offsets.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+    pub fn load_offsets(data_dir: &Path) -> HashMap<String, f64> {
+        let path = data_dir.join("offsets.json");
+        read_json(&path)
+            .map(|v| {
+                serde_json::from_value(v).unwrap_or_else(|_| {
+                    keep_bad_copy(&path);
+                    HashMap::new()
+                })
+            })
             .unwrap_or_default()
     }
 
     pub fn save_offsets(&self) {
         let map = self.offsets.lock().unwrap().clone();
         if let Ok(text) = serde_json::to_string_pretty(&map) {
-            let _ = std::fs::write(self.data_dir.join("offsets.json"), text);
+            if let Err(e) = crate::util::write_atomic(&self.data_dir.join("offsets.json"), text.as_bytes()) {
+                crate::log::write("SETTINGS", &format!("could not save timing offsets: {e}"));
+            }
         }
     }
 
@@ -403,6 +468,61 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("liriko-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn atomic_write_replaces_and_leaves_no_tmp() {
+        let d = temp_dir("atomic");
+        let f = d.join("settings.json");
+        crate::util::write_atomic(&f, b"one").unwrap();
+        crate::util::write_atomic(&f, b"two").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+        assert!(!d.join("settings.json.tmp").exists());
+    }
+
+    #[test]
+    fn cut_off_settings_are_backed_up_not_lost() {
+        let d = temp_dir("cutoff");
+        std::fs::write(d.join("settings.json"), r#"{"fontScale": 1.4, "lay"#).unwrap();
+        let s = Shared::load_settings(&d);
+        assert_eq!(s.font_scale, Settings::default().font_scale);
+        let bad = std::fs::read_to_string(d.join("settings.bad.json")).unwrap();
+        assert!(bad.contains("1.4"), "the user's file must survive as settings.bad.json");
+    }
+
+    #[test]
+    fn one_bad_value_does_not_reset_everything() {
+        let d = temp_dir("salvage");
+        let file = serde_json::json!({
+            "fontScale": "big",                 // wrong type: dropped
+            "layout": "stage",                  // kept
+            "hotkeys": { "next": "Ctrl+Alt+J", "tap": 5 },
+            "presets": [ { "name": "Mine", "look": {} }, { "name": 3 } ]
+        });
+        std::fs::write(d.join("settings.json"), file.to_string()).unwrap();
+        let s = Shared::load_settings(&d);
+        assert_eq!(s.font_scale, Settings::default().font_scale);
+        assert_eq!(s.layout, "stage");
+        assert_eq!(s.hotkeys.get("next").map(String::as_str), Some("Ctrl+Alt+J"));
+        assert_eq!(s.hotkeys.get("tap"), default_hotkeys().get("tap"), "broken shortcut falls back to its default");
+        assert_eq!(s.presets.len(), 1);
+        assert_eq!(s.presets[0].name, "Mine");
+        assert!(d.join("settings.bad.json").exists());
+    }
+
+    #[test]
+    fn missing_files_are_first_run_not_errors() {
+        let d = temp_dir("missing");
+        assert_eq!(Shared::load_settings(&d).layout, Settings::default().layout);
+        assert!(Shared::load_offsets(&d).is_empty());
+        assert!(!d.join("settings.bad.json").exists());
+    }
 
     #[test]
     fn old_backdrop_becomes_solid_frame() {
