@@ -248,6 +248,19 @@ fn cache_path(sh: &Shared, t: &Track) -> std::path::PathBuf {
     sh.data_dir.join("cache").join(format!("{}.json", t.key))
 }
 
+/// The cache file for this recording. One per song, except when the song's file holds
+/// lyrics the user picked for another version (live, remix): then this version gets a
+/// file of its own, named by its length, so neither replaces the other.
+fn cache_file(sh: &Shared, t: &Track) -> std::path::PathBuf {
+    let main = cache_path(sh, t);
+    let other_versions_pick = read_cache(&main).is_some_and(|e| e.picked && !same_version(&e, t.duration_sec));
+    if other_versions_pick {
+        let secs = (t.duration_sec / 10.0).round() as i64 * 10; // players disagree by a second or two
+        return sh.data_dir.join("cache").join(format!("{}.{secs}s.json", t.key));
+    }
+    main
+}
+
 /// One song's cached lookup, plus what is needed to judge whether it is still good.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -355,10 +368,10 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
         LyricsPayload { track_id: t.id.clone(), status: "loading".into(), ..Default::default() },
     );
 
-    let path = cache_path(&sh, &t);
+    let path = cache_file(&sh, &t);
     let (karaoke, mxm) = sh.lookup_switches();
     // Cached lyrics for another version of the song (live, remix) don't count.
-    let cached = read_cache(&path).filter(|e| !e.list.is_empty() && (e.picked || same_version(e, t.duration_sec)));
+    let cached = read_cache(&path).filter(|e| !e.list.is_empty() && same_version(e, t.duration_sec));
     let keep = cached
         .as_ref()
         .is_some_and(|e| e.picked || !needs_refresh(e, util::now_ms() - e.at_ms, mxm, karaoke));
@@ -756,7 +769,7 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
     };
     let (karaoke, musixmatch) = sh.lookup_switches();
     let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, list };
-    write_cache(&cache_path(sh, &track), &entry);
+    write_cache(&cache_file(sh, &track), &entry);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
     tauri::async_runtime::spawn(async move { apply_candidate(app2, sh2, id, 0).await });
     let _ = app.emit("toast", "Lyrics picked and saved for this song");
