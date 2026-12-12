@@ -263,10 +263,13 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
 
     if cands.is_empty() {
         cands = lrclib(&sh.http, &t).await;
-        let karaoke = sh.settings.lock().unwrap().karaoke;
+        let (karaoke, mxm) = {
+            let s = sh.settings.lock().unwrap();
+            (s.karaoke, s.musixmatch)
+        };
         let has_synced = cands.iter().any(|c| c.synced.is_some());
-        // Musixmatch: fallback when LRCLib has nothing synced, or for word timings (karaoke).
-        if !has_synced || karaoke {
+        // Musixmatch (opt-in): fallback when LRCLib has nothing synced, or for word timings (karaoke).
+        if mxm && (!has_synced || karaoke) {
             if let Some(m) = crate::musixmatch::fetch(&sh, &t, karaoke).await {
                 if m.richsync.is_some() || !has_synced {
                     cands.insert(0, m);
@@ -347,6 +350,29 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         if !show_memo(&app, &sh, &track_id, idx, &mut payload, m, &settings) {
             return;
         }
+    }
+
+    // Google off: offline romanization only, nothing leaves the PC. A saved result
+    // (from when Google was on) keeps its lines; offline fills the ones it lacks.
+    if !settings.google {
+        if need_roman {
+            let mut shown = crate::enrich::offline(&texts);
+            if let Some(m) = &prior {
+                for (slot, saved) in shown.roman.iter_mut().zip(&m.roman) {
+                    if saved.is_some() {
+                        *slot = saved.clone();
+                    }
+                }
+                shown.lang = m.lang.clone().or(shown.lang);
+            }
+            if shown.roman.iter().any(|r| r.is_some()) {
+                show_memo(&app, &sh, &track_id, idx, &mut payload, &shown, &settings);
+            }
+        }
+        return;
+    }
+
+    if let Some(m) = &prior {
         // complete, or tried less than 5 minutes ago (don't hammer a rate-limited Google)
         if m.complete(need_roman) || util::now_ms() - m.at_ms < 5 * 60 * 1000 {
             return;
@@ -391,6 +417,7 @@ fn show_memo(
     };
     let lang = m.lang.clone().unwrap_or_default();
     let want_trans = s.translate
+        && s.google
         && !lang.is_empty()
         && lang != "en"
         && !s.excluded_langs.iter().any(|e| e.eq_ignore_ascii_case(&lang));
@@ -570,8 +597,11 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
         _ => 3,
     });
 
-    if !title.is_empty() {
-        let karaoke = sh.settings.lock().unwrap().karaoke;
+    let (karaoke, mxm) = {
+        let s = sh.settings.lock().unwrap();
+        (s.karaoke, s.musixmatch)
+    };
+    if !title.is_empty() && mxm {
         let probe = Track { artist: artist.clone(), title: title.clone(), ..Default::default() };
         if let Some(m) = crate::musixmatch::fetch(sh, &probe, karaoke).await {
             list.insert(0, m);

@@ -51,7 +51,7 @@ Sing along, read along, and understand songs in any language.</p>
 
 ## Privacy
 
-Liriko sends the song title and artist to [LRCLib](https://lrclib.net) and Musixmatch to find lyrics, and the lyric lines to Google Translate for romanization and translation. Update checks ask GitHub for the newest version; Discord status (off by default) goes to the Discord app on your PC. Nothing else leaves your computer. Settings and the lyrics cache stay in `%APPDATA%\app.liriko\`.
+Liriko sends the song title and artist to [LRCLib](https://lrclib.net) to find lyrics. Two unofficial sources are off until you turn them on in Settings → Lyrics → Online sources: Musixmatch (gets the song title and artist) and Google Translate (gets the lyric lines, for translation and better romanization). Romanization works offline without them. Update checks ask GitHub for the newest version; Discord status (off by default) goes to the Discord app on your PC. Nothing else leaves your computer. Settings and the lyrics cache stay in `%APPDATA%\app.liriko\`.
 
 Lyrics belong to their respective owners.
 

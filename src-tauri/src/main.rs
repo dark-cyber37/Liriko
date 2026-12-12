@@ -249,6 +249,7 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
     if old.romanize != new.romanize
         || old.translate != new.translate
         || old.latin_first != new.latin_first
+        || old.google != new.google
         || old.excluded_langs != new.excluded_langs
     {
         lyrics::refresh_current(app, sh);

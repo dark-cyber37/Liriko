@@ -505,7 +505,7 @@ $("#search").addEventListener("submit", async (e) => {
   const artist = $("#q-artist").value, title = $("#q-title").value;
   const box = $("#results");
   if (!title.trim()) return msg(box, "Type the song title first.");
-  msg(box, "Searching LRCLib and Musixmatch…");
+  msg(box, settings.musixmatch ? "Searching LRCLib and Musixmatch…" : "Searching LRCLib…");
   let hits = [];
   try { hits = await invoke("search_lyrics", { artist, title }); }
   catch (err) { return msg(box, `Search failed: ${err}`); }

@@ -202,7 +202,7 @@ When no source has lyrics: transcribe the vocals locally (Whisper-family model, 
 
 ## 1.0 — Public launch
 
-### Opt-in unofficial sources · S
+### Opt-in unofficial sources · S · ✓ pulled forward to 0.4 (DeepL still to do)
 Musixmatch (desktop token) and Google Translate are not public APIs and can break or be blocked.
 - Public builds start with LRCLib + offline romanization only.
 - Settings switch per source, marked "Unofficial, may stop working".

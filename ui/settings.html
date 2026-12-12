@@ -277,6 +277,18 @@
           </div>
         </div>
 
+        <h2>Online sources</h2>
+        <div class="card">
+          <label class="row" data-key-row="musixmatch">
+            <div class="lbl"><span>Musixmatch <span class="tag">Unofficial</span></span><small>More songs and word-by-word timing. Sends the song title and artist to Musixmatch. Not an official API: it may stop working.</small></div>
+            <input type="checkbox" class="switch" data-key="musixmatch">
+          </label>
+          <label class="row" data-key-row="google">
+            <div class="lbl"><span>Google Translate <span class="tag">Unofficial</span></span><small>English translation and better romanization. Sends the lyric lines to Google. Not an official API: it may stop working. Off: romanization works offline.</small></div>
+            <input type="checkbox" class="switch" data-key="google">
+          </label>
+        </div>
+
         <h2>Language</h2>
         <div class="card">
           <label class="row" data-key-row="romanize">
@@ -291,11 +303,11 @@
             <div class="lbl">Japanese dictionary<small id="dict-note">Reads kanji offline, so Japanese romaji works without Google.</small></div>
             <div class="btns"><button class="btn" id="dict-btn" hidden></button></div>
           </div>
-          <label class="row" data-key-row="translate">
+          <label class="row" data-key-row="translate" data-show-if="google=true">
             <div class="lbl">English translation</div>
             <input type="checkbox" class="switch" data-key="translate">
           </label>
-          <div class="row stack" data-key-row="excludedLangs">
+          <div class="row stack" data-key-row="excludedLangs" data-show-if="google=true">
             <div class="lbl">Don't translate<small>Language codes, for example en, id, ms.</small></div>
             <div class="chips" id="chips"><input id="chip-in" placeholder="Add code" maxlength="8" aria-label="Add language code"></div>
           </div>

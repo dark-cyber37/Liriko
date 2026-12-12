@@ -20,6 +20,10 @@ pub struct Settings {
     pub hover_hide: bool,
     pub romanize: bool,
     pub translate: bool,
+    /// Unofficial sources, off until the user turns them on (they can break or be blocked).
+    /// Musixmatch: more lyrics and word timings. Google: online romanization + translation.
+    pub musixmatch: bool,
+    pub google: bool,
     pub karaoke: bool,
     pub always_on_top: bool,
     pub paused: bool,
@@ -100,6 +104,8 @@ impl Default for Settings {
             hover_hide: true,
             romanize: true,
             translate: true,
+            musixmatch: false,
+            google: false,
             karaoke: true,
             always_on_top: true,
             paused: false,
@@ -333,6 +339,15 @@ pub struct Shared {
     pub data_dir: PathBuf,
 }
 
+/// Settings saved before the source switches existed: those users already had
+/// Musixmatch and Google working, so keep them on. New installs start with both off.
+pub fn migrate_sources(v: &mut serde_json::Value) {
+    let Some(obj) = v.as_object_mut() else { return };
+    for key in ["musixmatch", "google"] {
+        obj.entry(key).or_insert(serde_json::Value::Bool(true));
+    }
+}
+
 /// Read a JSON file. None when it doesn't exist yet (first run). A file that exists
 /// but is not valid JSON (cut off by a crash) is backed up first, then treated as missing.
 fn read_json(path: &Path) -> Option<serde_json::Value> {
@@ -398,6 +413,7 @@ impl Shared {
             None => Settings::default(),
             Some(mut v) => {
                 migrate_look(&mut v);
+                migrate_sources(&mut v);
                 if let Some(list) = v.get_mut("presets").and_then(|p| p.as_array_mut()) {
                     for p in list {
                         if let Some(look) = p.get_mut("look") {
@@ -514,6 +530,21 @@ mod tests {
         assert_eq!(s.presets.len(), 1);
         assert_eq!(s.presets[0].name, "Mine");
         assert!(d.join("settings.bad.json").exists());
+    }
+
+    #[test]
+    fn unofficial_sources_off_for_new_installs_kept_for_existing_users() {
+        let fresh = Settings::default();
+        assert!(!fresh.musixmatch && !fresh.google, "new installs: LRCLib + offline only");
+
+        let d = temp_dir("sources");
+        std::fs::write(d.join("settings.json"), r#"{"fontScale": 1.2}"#).unwrap();
+        let old = Shared::load_settings(&d);
+        assert!(old.musixmatch && old.google, "0.3 users keep what already worked");
+
+        std::fs::write(d.join("settings.json"), r#"{"musixmatch": false, "google": true}"#).unwrap();
+        let chosen = Shared::load_settings(&d);
+        assert!(!chosen.musixmatch && chosen.google, "a saved choice is never overridden");
     }
 
     #[test]
