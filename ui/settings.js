@@ -24,13 +24,38 @@ const icon = (id, cls = "ic") => `<svg class="${cls}"><use href="#i-${id}"/></sv
 // ---------- navigation ----------
 function showTab(name) {
   currentTab = name;
-  for (const t of $$(".navlist button")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  for (const t of $$(".navlist button")) {
+    const on = t.dataset.tab === name;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1; // one Tab stop for the whole list; arrows move inside it
+  }
   if (!$("#find").value.trim()) for (const p of $$(".page")) p.hidden = p.dataset.panel !== name;
   $("#main").scrollTop = 0;
 }
+// Screen readers: each tab names the page it shows (WAI-ARIA tabs pattern).
+$(".navlist").setAttribute("aria-orientation", "vertical");
 for (const t of $$(".navlist button")) {
+  const page = $(`.page[data-panel="${t.dataset.tab}"]`);
+  t.id = `tab-${t.dataset.tab}`;
+  page.id = `panel-${t.dataset.tab}`;
+  t.setAttribute("aria-controls", page.id);
+  page.setAttribute("role", "tabpanel");
+  page.setAttribute("aria-labelledby", t.id);
+  t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1;
   t.addEventListener("click", () => { clearSearch(); showTab(t.dataset.tab); });
 }
+// Arrow keys (either direction), Home and End move between tabs and open them.
+$(".navlist").addEventListener("keydown", (e) => {
+  const tabs = $$(".navlist button");
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  const t = tabs[(to + tabs.length) % tabs.length];
+  t.focus();
+  t.click();
+});
 
 // ---------- find a setting ----------
 function clearSearch() {
