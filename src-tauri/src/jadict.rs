@@ -95,8 +95,14 @@ pub async fn download(http: &reqwest::Client, mut progress: impl FnMut(u64, u64)
         .error_for_status()
         .map_err(|e| format!("Download failed: {e}"))?;
     let total = resp.content_length().unwrap_or((DICT_MB as u64) << 20);
-    let mut bytes: Vec<u8> = Vec::with_capacity(total as usize);
+    // The server's size is only a hint: reserve at most twice the known size, and
+    // stop a download that grows far past it (the hash check would fail anyway).
+    let limit = (DICT_MB as u64 * 2) << 20;
+    let mut bytes: Vec<u8> = Vec::with_capacity(total.min(limit) as usize);
     while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download failed: {e}"))? {
+        if bytes.len() as u64 + chunk.len() as u64 > limit {
+            return Err("The download is much bigger than expected, so it was stopped. Try again later.".into());
+        }
         bytes.extend_from_slice(&chunk);
         progress(bytes.len() as u64, total);
     }
