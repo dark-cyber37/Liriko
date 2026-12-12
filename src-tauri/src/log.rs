@@ -7,9 +7,12 @@ use std::sync::{Mutex, OnceLock};
 
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 static LOCK: Mutex<()> = Mutex::new(());
+/// App version from tauri.conf.json (Cargo.toml's version is not kept in step).
+static VERSION: OnceLock<String> = OnceLock::new();
 const MAX_BYTES: u64 = 256 * 1024;
 
-pub fn init(data_dir: &Path) {
+pub fn init(data_dir: &Path, version: &str) {
+    let _ = VERSION.set(version.to_string());
     let dir = data_dir.join("logs");
     let _ = std::fs::create_dir_all(&dir);
     let _ = PATH.set(dir.join("liriko.log"));
@@ -19,7 +22,7 @@ pub fn init(data_dir: &Path) {
         write("PANIC", &format!("{info}\n{bt}"));
         default(info);
     }));
-    write("START", &format!("Liriko {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS));
+    write("START", &format!("Liriko {version} ({})", std::env::consts::OS));
 }
 
 fn stamp() -> String {
@@ -60,13 +63,17 @@ pub fn write(kind: &str, msg: &str) {
     }
 }
 
+fn version() -> &'static str {
+    VERSION.get().map_or("?", String::as_str)
+}
+
 /// Text for "Copy report": app/OS info + the last part of the log.
 pub fn report() -> String {
     let log = PATH.get().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let tail: Vec<&str> = log.lines().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect();
     format!(
         "Liriko {} · {} {} · channel {}\n---\n{}",
-        env!("CARGO_PKG_VERSION"),
+        version(),
         std::env::consts::OS,
         std::env::consts::ARCH,
         option_env!("LIRIKO_CHANNEL").unwrap_or("local"),
