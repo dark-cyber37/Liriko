@@ -1,4 +1,4 @@
-//! Lyrics lookup: disk cache -> LRCLib -> Musixmatch (only when LRCLib has nothing synced).
+//! Lyrics lookup: disk cache (if still good) -> LRCLib -> Musixmatch (opt-in; when LRCLib has nothing synced, or for word timings).
 
 use crate::state::{Candidate, Line, LyricsPayload, Shared, Track, Word};
 use crate::util;
@@ -248,6 +248,105 @@ fn cache_path(sh: &Shared, t: &Track) -> std::path::PathBuf {
     sh.data_dir.join("cache").join(format!("{}.json", t.key))
 }
 
+/// One song's cached lookup, plus what is needed to judge whether it is still good.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CacheEntry {
+    /// When the lookup ran (ms since epoch).
+    pub at_ms: i64,
+    /// Length of the track it was made for; 0 = unknown.
+    pub track_sec: f64,
+    /// Musixmatch was asked (the switch was on).
+    pub musixmatch: bool,
+    /// Word timings were wanted (karaoke on).
+    pub karaoke: bool,
+    /// The user chose these lyrics with Search yourself: never replace them automatically.
+    pub picked: bool,
+    pub list: Vec<Candidate>,
+}
+
+impl CacheEntry {
+    pub fn has_synced(&self) -> bool {
+        self.list.iter().any(|c| c.synced.is_some() || c.richsync.is_some())
+    }
+    pub fn has_words(&self) -> bool {
+        self.list.iter().any(|c| c.richsync.is_some())
+    }
+}
+
+/// Read a cache file. 0.3 wrote a bare list of candidates: that still loads,
+/// dated by the file's own time, with Musixmatch counted as asked.
+pub fn read_cache(path: &std::path::Path) -> Option<CacheEntry> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    if v.is_array() {
+        let at_ms = std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as i64);
+        return Some(CacheEntry { at_ms, musixmatch: true, list: serde_json::from_value(v).ok()?, ..Default::default() });
+    }
+    serde_json::from_value(v).ok()
+}
+
+fn write_cache(path: &std::path::Path, entry: &CacheEntry) {
+    if let Ok(s) = serde_json::to_string(entry) {
+        if let Err(e) = util::write_atomic(path, s.as_bytes()) {
+            crate::log::write("CACHE", &format!("save failed: {e}"));
+        }
+    }
+}
+
+/// Same recording? The cache key drops "(Live)", "(Extended Mix)" and such, so a
+/// remix shares its file with the original. Their lengths usually tell them apart.
+pub fn same_version(e: &CacheEntry, track_sec: f64) -> bool {
+    let made_for = if e.track_sec > 0.0 {
+        e.track_sec
+    } else {
+        e.list.iter().map(|c| c.duration).find(|d| *d > 0.0).unwrap_or(0.0)
+    };
+    util::duration_match(track_sec, made_for)
+}
+
+/// Is a cached lookup worth redoing now? Called only for entries the user didn't pick
+/// and that match this recording. `age_ms` = how old it is; `mxm` / `karaoke` = the
+/// switches as they are now. Redoing costs one LRCLib (+ Musixmatch) round on song start.
+pub fn needs_refresh(e: &CacheEntry, age_ms: i64, mxm: bool, karaoke: bool) -> bool {
+    const HOUR: i64 = 60 * 60 * 1000;
+    let wants_words = karaoke && mxm && !e.has_words();
+    // 1) Something new can be asked now (switch turned on since): redo at once.
+    //    Musixmatch is only asked when lines lack timing or karaoke wants word timings.
+    if mxm && !e.musixmatch && (!e.has_synced() || karaoke) {
+        return true;
+    }
+    if wants_words && !e.karaoke {
+        return true;
+    }
+    // 2) Something is missing, maybe from a timeout: retry, but not on every play.
+    //    No timed lines hurts most, so it retries sooner than missing word timings.
+    (!e.has_synced() && age_ms > 12 * HOUR) || (wants_words && age_ms > 72 * HOUR)
+}
+
+async fn lookup(sh: &Shared, t: &Track, karaoke: bool, mxm: bool) -> Vec<Candidate> {
+    let mut cands = lrclib(&sh.http, t).await;
+    let has_synced = cands.iter().any(|c| c.synced.is_some());
+    // Musixmatch (opt-in): fallback when LRCLib has nothing synced, or for word timings (karaoke).
+    if mxm && (!has_synced || karaoke) {
+        if let Some(m) = crate::musixmatch::fetch(sh, t, karaoke).await {
+            if m.richsync.is_some() || !has_synced {
+                cands.insert(0, m);
+            } else {
+                cands.push(m);
+            }
+        }
+    }
+    cands
+}
+
+fn same_lyrics(a: &Candidate, b: &Candidate) -> bool {
+    a.synced == b.synced && a.plain == b.plain && a.richsync == b.richsync
+}
+
 pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
     emit_lyrics(
         &app,
@@ -256,34 +355,43 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
     );
 
     let path = cache_path(&sh, &t);
-    let mut cands: Vec<Candidate> = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+    let (karaoke, mxm) = {
+        let s = sh.settings.lock().unwrap();
+        (s.karaoke, s.musixmatch)
+    };
+    // Cached lyrics for another version of the song (live, remix) don't count.
+    let cached = read_cache(&path).filter(|e| !e.list.is_empty() && (e.picked || same_version(e, t.duration_sec)));
+    let keep = cached
+        .as_ref()
+        .is_some_and(|e| e.picked || !needs_refresh(e, util::now_ms() - e.at_ms, mxm, karaoke));
 
-    if cands.is_empty() {
-        cands = lrclib(&sh.http, &t).await;
-        let (karaoke, mxm) = {
-            let s = sh.settings.lock().unwrap();
-            (s.karaoke, s.musixmatch)
-        };
-        let has_synced = cands.iter().any(|c| c.synced.is_some());
-        // Musixmatch (opt-in): fallback when LRCLib has nothing synced, or for word timings (karaoke).
-        if mxm && (!has_synced || karaoke) {
-            if let Some(m) = crate::musixmatch::fetch(&sh, &t, karaoke).await {
-                if m.richsync.is_some() || !has_synced {
-                    cands.insert(0, m);
-                } else {
-                    cands.push(m);
+    let cands = match cached {
+        Some(e) if keep => e.list,
+        old => {
+            let mut found = lookup(&sh, &t, karaoke, mxm).await;
+            if found.is_empty() {
+                // offline or nothing new: what we had is still better than nothing
+                old.map(|e| e.list).unwrap_or_default()
+            } else {
+                // earlier results stay reachable with "Try next match"
+                for c in old.into_iter().flat_map(|e| e.list) {
+                    if !found.iter().any(|f| same_lyrics(f, &c)) {
+                        found.push(c);
+                    }
                 }
+                let entry = CacheEntry {
+                    at_ms: util::now_ms(),
+                    track_sec: t.duration_sec,
+                    musixmatch: mxm,
+                    karaoke,
+                    picked: false,
+                    list: found,
+                };
+                write_cache(&path, &entry);
+                entry.list
             }
         }
-        if !cands.is_empty() {
-            if let Ok(s) = serde_json::to_string(&cands) {
-                let _ = std::fs::write(&path, s);
-            }
-        }
-    }
+    };
 
     if sh.current_track_id().as_deref() != Some(t.id.as_str()) {
         return; // song changed while we were searching
@@ -644,14 +752,17 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
             g.track_id = track.id.clone();
             g.list.clear();
         }
-        g.list.retain(|x| !(x.synced == cand.synced && x.plain == cand.plain && x.richsync == cand.richsync));
+        g.list.retain(|x| !same_lyrics(x, &cand));
         g.list.insert(0, cand);
         g.index = 0;
         g.list.clone()
     };
-    if let Ok(s) = serde_json::to_string(&list) {
-        let _ = std::fs::write(cache_path(sh, &track), s);
-    }
+    let (karaoke, musixmatch) = {
+        let s = sh.settings.lock().unwrap();
+        (s.karaoke, s.musixmatch)
+    };
+    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, list };
+    write_cache(&cache_path(sh, &track), &entry);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
     tauri::async_runtime::spawn(async move { apply_candidate(app2, sh2, id, 0).await });
     let _ = app.emit("toast", "Lyrics picked and saved for this song");
@@ -661,6 +772,67 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cand(synced: bool, words: bool, dur: f64) -> Candidate {
+        Candidate {
+            provider: "test".into(),
+            synced: synced.then(|| "[00:01.00] hi".into()),
+            plain: Some("hi".into()),
+            richsync: words.then(|| "[]".into()),
+            duration: dur,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn refresh_rule() {
+        const H: i64 = 60 * 60 * 1000;
+        let entry = |synced, words, mxm, karaoke| CacheEntry {
+            musixmatch: mxm,
+            karaoke,
+            list: vec![cand(synced, words, 200.0)],
+            ..Default::default()
+        };
+        // complete: kept, however old
+        assert!(!needs_refresh(&entry(true, false, false, false), 900 * H, false, false));
+        assert!(!needs_refresh(&entry(true, true, true, true), 900 * H, true, true));
+        // Musixmatch just turned on and lines lack timing: at once
+        assert!(needs_refresh(&entry(false, false, false, false), 0, true, false));
+        // ...but timed lines and no karaoke: Musixmatch wouldn't be asked anyway
+        assert!(!needs_refresh(&entry(true, false, false, false), 0, true, false));
+        // karaoke just turned on: at once
+        assert!(needs_refresh(&entry(true, false, true, false), 0, true, true));
+        // plain only (timeout?): wait 12 h, then retry
+        assert!(!needs_refresh(&entry(false, false, true, false), 2 * H, true, false));
+        assert!(needs_refresh(&entry(false, false, true, false), 13 * H, true, false));
+        // karaoke asked, no word timings: wait 3 days
+        assert!(!needs_refresh(&entry(true, false, true, true), 24 * H, true, true));
+        assert!(needs_refresh(&entry(true, false, true, true), 73 * H, true, true));
+        // Musixmatch off: missing word timings can't be fixed, don't retry for them
+        assert!(!needs_refresh(&entry(true, false, true, true), 900 * H, false, true));
+    }
+
+    #[test]
+    fn old_cache_files_still_load() {
+        let d = std::env::temp_dir().join(format!("liriko-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("song.json");
+        std::fs::write(&p, serde_json::to_string(&vec![cand(true, false, 210.0)]).unwrap()).unwrap();
+        let e = read_cache(&p).expect("0.3 bare list");
+        assert_eq!(e.list.len(), 1);
+        assert!(e.musixmatch && !e.picked && e.at_ms > 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn remix_does_not_reuse_the_original() {
+        let e = CacheEntry { track_sec: 210.0, list: vec![cand(true, false, 210.0)], ..Default::default() };
+        assert!(same_version(&e, 214.0), "a few seconds off is the same recording");
+        assert!(!same_version(&e, 370.0), "extended mix");
+        assert!(same_version(&e, 0.0), "player gave no length: can't tell, trust the cache");
+        let old = CacheEntry { list: vec![cand(true, false, 210.0)], ..Default::default() };
+        assert!(!same_version(&old, 370.0), "old files fall back to the candidate's own length");
+    }
 
     #[test]
     fn lrc_lines_sorted_and_metadata_skipped() {
