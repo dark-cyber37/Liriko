@@ -249,3 +249,29 @@ mod tests {
         assert!(r.contains("yurete"), "{r}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn unpack_keeps_plain_names_and_refuses_escapes() {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut w = zip::ZipWriter::new(&mut buf);
+            let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            w.start_file("ipadic/metadata.json", opt).unwrap();
+            w.write_all(b"{}").unwrap();
+            w.start_file("../evil.txt", opt).unwrap();
+            w.write_all(b"no").unwrap();
+            w.finish().unwrap();
+        }
+        let root = std::env::temp_dir().join(format!("liriko-unpack-{}", std::process::id()));
+        let dict = root.join("dict").join("ipadic");
+        unpack(buf.get_ref(), &dict).unwrap();
+        assert_eq!(std::fs::read(dict.join("metadata.json")).unwrap(), b"{}");
+        assert!(!root.join("dict").join("evil.txt").exists() && !root.join("evil.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
