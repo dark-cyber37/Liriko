@@ -53,14 +53,24 @@ pub fn write(kind: &str, msg: &str) {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if std::fs::metadata(path).map_or(0, |m| m.len()) > MAX_BYTES {
         if let Ok(text) = std::fs::read_to_string(path) {
-            let half = text.len() / 2;
-            let cut = text[half..].find('\n').map_or(half, |i| half + i + 1);
-            let _ = std::fs::write(path, &text[cut..]);
+            let _ = std::fs::write(path, newer_half(&text));
         }
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{} {kind} {}", stamp(), msg.trim_end());
     }
+}
+
+/// The newer half of the log, starting at a line break.
+/// The cut moves to a character boundary first: slicing inside a multi-byte
+/// character (Japanese titles, lyrics) would panic.
+fn newer_half(text: &str) -> &str {
+    let mut half = text.len() / 2;
+    while !text.is_char_boundary(half) {
+        half += 1;
+    }
+    let cut = text[half..].find('\n').map_or(half, |i| half + i + 1);
+    &text[cut..]
 }
 
 fn version() -> &'static str {
@@ -83,6 +93,17 @@ pub fn report() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn newer_half_never_splits_a_character() {
+        // every byte offset of a kana line must give a valid slice
+        for pad in 0..4 {
+            let text = format!("{}あいうえお\nかきくけこ\nさしすせそ\n", "x".repeat(pad));
+            let rest = super::newer_half(&text);
+            assert!(text.ends_with(rest));
+            assert!(rest.is_empty() || rest.ends_with('\n'));
+        }
+    }
+
     #[test]
     fn civil_dates() {
         assert_eq!(super::civil(0), (1970, 1, 1));
