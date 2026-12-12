@@ -45,6 +45,11 @@
     ],
     "category": "Music",
     "shortDescription": "Floating synced lyrics",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "11.0"
     }
