@@ -355,14 +355,10 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
     match serde_json::from_str(&text) {
         Ok(v) => Some(v),
         Err(_) => {
-            keep_bad_copy(path);
+            crate::util::keep_bad_copy(path);
             None
         }
     }
-}
-
-fn keep_bad_copy(path: &Path) {
-    crate::util::keep_bad_copy(path);
 }
 
 /// settings.json is valid JSON but doesn't fit Settings (e.g. one value has the wrong
@@ -403,6 +399,12 @@ fn salvage_settings(v: &serde_json::Value) -> Settings {
 }
 
 impl Shared {
+    /// (karaoke, musixmatch): what a lyrics lookup should ask for right now.
+    pub fn lookup_switches(&self) -> (bool, bool) {
+        let s = self.settings.lock().unwrap();
+        (s.karaoke, s.musixmatch)
+    }
+
     pub fn low_power(&self) -> bool {
         self.low_power.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -422,7 +424,7 @@ impl Shared {
                     }
                 }
                 serde_json::from_value(v.clone()).unwrap_or_else(|_| {
-                    keep_bad_copy(&path);
+                    crate::util::keep_bad_copy(&path);
                     salvage_settings(&v)
                 })
             }
@@ -452,7 +454,7 @@ impl Shared {
         read_json(&path)
             .map(|v| {
                 serde_json::from_value(v).unwrap_or_else(|_| {
-                    keep_bad_copy(&path);
+                    crate::util::keep_bad_copy(&path);
                     HashMap::new()
                 })
             })

@@ -356,10 +356,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
     );
 
     let path = cache_path(&sh, &t);
-    let (karaoke, mxm) = {
-        let s = sh.settings.lock().unwrap();
-        (s.karaoke, s.musixmatch)
-    };
+    let (karaoke, mxm) = sh.lookup_switches();
     // Cached lyrics for another version of the song (live, remix) don't count.
     let cached = read_cache(&path).filter(|e| !e.list.is_empty() && (e.picked || same_version(e, t.duration_sec)));
     let keep = cached
@@ -708,10 +705,7 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
         _ => 3,
     });
 
-    let (karaoke, mxm) = {
-        let s = sh.settings.lock().unwrap();
-        (s.karaoke, s.musixmatch)
-    };
+    let (karaoke, mxm) = sh.lookup_switches();
     if !title.is_empty() && mxm {
         let probe = Track { artist: artist.clone(), title: title.clone(), ..Default::default() };
         if let Some(m) = crate::musixmatch::fetch(sh, &probe, karaoke).await {
@@ -760,10 +754,7 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
         g.index = 0;
         g.list.clone()
     };
-    let (karaoke, musixmatch) = {
-        let s = sh.settings.lock().unwrap();
-        (s.karaoke, s.musixmatch)
-    };
+    let (karaoke, musixmatch) = sh.lookup_switches();
     let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, list };
     write_cache(&cache_path(sh, &track), &entry);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
