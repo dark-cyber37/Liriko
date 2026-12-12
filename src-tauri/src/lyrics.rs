@@ -372,48 +372,79 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
     let (karaoke, mxm) = sh.lookup_switches();
     // Cached lyrics for another version of the song (live, remix) don't count.
     let cached = read_cache(&path).filter(|e| !e.list.is_empty() && same_version(e, t.duration_sec));
-    let keep = cached
+    let fresh = cached
         .as_ref()
         .is_some_and(|e| e.picked || !needs_refresh(e, util::now_ms() - e.at_ms, mxm, karaoke));
 
-    let cands = match cached {
-        Some(e) if keep => e.list,
-        old => {
-            let mut found = lookup(&sh, &t, karaoke, mxm).await;
-            if found.is_empty() {
-                // offline or nothing new: what we had is still better than nothing
-                old.map(|e| e.list).unwrap_or_default()
-            } else {
-                // earlier results stay reachable with "Try next match"
-                for c in old.into_iter().flat_map(|e| e.list) {
-                    if !found.iter().any(|f| same_lyrics(f, &c)) {
-                        found.push(c);
-                    }
-                }
-                let entry = CacheEntry {
-                    at_ms: util::now_ms(),
-                    track_sec: t.duration_sec,
-                    musixmatch: mxm,
-                    karaoke,
-                    picked: false,
-                    list: found,
-                };
-                write_cache(&path, &entry);
-                entry.list
+    // Saved lyrics show at once, even when they are due for a refresh: the lookup
+    // below may take many seconds on a slow network and would leave "loading" up.
+    let shown: Vec<Candidate> = cached.as_ref().map(|e| e.list.clone()).unwrap_or_default();
+    if !shown.is_empty() {
+        if !set_candidates(&sh, &t.id, shown.clone(), 0) {
+            return; // song changed meanwhile
+        }
+        tauri::async_runtime::spawn(apply_candidate(app.clone(), sh.clone(), t.id.clone(), 0));
+        if fresh {
+            return;
+        }
+    }
+
+    let mut found = lookup(&sh, &t, karaoke, mxm).await;
+    if found.is_empty() {
+        // Offline or nothing found. Remember the attempt, so a failed refresh isn't
+        // repeated on every play (the wait in needs_refresh starts again).
+        if let Some(e) = cached {
+            write_cache(&path, &CacheEntry { at_ms: util::now_ms(), musixmatch: mxm, karaoke, ..e });
+        } else if set_candidates(&sh, &t.id, Vec::new(), 0) {
+            apply_candidate(app, sh, t.id, 0).await; // shows "no lyrics"
+        }
+        return;
+    }
+    if read_cache(&path).is_some_and(|e| e.picked) {
+        return; // the user picked lyrics with Search yourself while we were looking
+    }
+    // earlier results stay reachable with "Try next match"
+    for c in &shown {
+        if !found.iter().any(|f| same_lyrics(f, c)) {
+            found.push(c.clone());
+        }
+    }
+    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: t.duration_sec, musixmatch: mxm, karaoke, picked: false, list: found };
+    write_cache(&path, &entry);
+
+    // Swap the new results in. If the user already moved to another match, keep
+    // showing that one (the merge above keeps it in the list).
+    let now_showing = {
+        let g = sh.candidates.lock().unwrap();
+        (g.track_id == t.id).then(|| g.list.get(g.index).cloned()).flatten()
+    };
+    let keep_idx = now_showing
+        .as_ref()
+        .filter(|c| shown.first().is_none_or(|first| !same_lyrics(first, c)))
+        .and_then(|c| entry.list.iter().position(|f| same_lyrics(f, c)));
+    match keep_idx {
+        Some(i) => {
+            set_candidates(&sh, &t.id, entry.list, i); // list grows, same lyrics on screen
+        }
+        None => {
+            let unchanged = now_showing.as_ref().is_some_and(|c| same_lyrics(&entry.list[0], c));
+            if set_candidates(&sh, &t.id, entry.list, 0) && !unchanged {
+                apply_candidate(app, sh, t.id, 0).await;
             }
         }
-    };
+    }
+}
 
-    if sh.current_track_id().as_deref() != Some(t.id.as_str()) {
-        return; // song changed while we were searching
+/// Put a candidate list in place for `track_id`, if that song is still playing.
+fn set_candidates(sh: &Shared, track_id: &str, list: Vec<Candidate>, index: usize) -> bool {
+    if sh.current_track_id().as_deref() != Some(track_id) {
+        return false;
     }
-    {
-        let mut g = sh.candidates.lock().unwrap();
-        g.track_id = t.id.clone();
-        g.list = cands;
-        g.index = 0;
-    }
-    apply_candidate(app, sh, t.id, 0).await;
+    let mut g = sh.candidates.lock().unwrap();
+    g.track_id = track_id.to_string();
+    g.list = list;
+    g.index = index;
+    true
 }
 
 pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, idx: usize) {
@@ -531,7 +562,10 @@ fn show_memo(
 ) -> bool {
     let offset = {
         let cur = sh.lyrics.lock().unwrap();
-        if cur.track_id != track_id || cur.candidate_index != idx {
+        // same song, same match, and still the same lines (a background refresh can
+        // swap in new lyrics at the same index while this enrichment was running)
+        let same_lines = cur.lines.len() == payload.lines.len() && cur.lines.iter().zip(&payload.lines).all(|(a, b)| a.text == b.text);
+        if cur.track_id != track_id || cur.candidate_index != idx || !same_lines {
             return false;
         }
         cur.offset // keep any timing change made while we were fetching
