@@ -117,14 +117,31 @@ pub fn artist_match(req: &str, cand: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return a.is_empty();
     }
-    if a == b || a.contains(&b) || b.contains(&a) {
+    // whole words only: "Ado" is in "Ado feat. X", not in "Adore Delano"
+    let padded = |s: &str| format!(" {s} ");
+    if a == b || padded(&a).contains(&padded(&b)) || padded(&b).contains(&padded(&a)) {
         return true;
     }
-    let bt: Vec<&str> = b.split(' ').collect();
-    if a.split(' ').any(|t| t.len() > 1 && bt.contains(&t)) {
+    // Words that say nothing about who it is ("The X" vs "The Y" share only "the").
+    const FILLER: [&str; 9] = ["the", "a", "an", "and", "with", "x", "vs", "of", "band"];
+    let key = |s: &str| -> Vec<String> {
+        s.split(' ').filter(|t| t.chars().count() > 1 && !FILLER.contains(t)).map(String::from).collect()
+    };
+    let (ka, kb) = (key(&a), key(&b));
+    if ka.is_empty() || kb.is_empty() {
+        return false;
+    }
+    // Every telling word of the shorter name appears in the other, in any order
+    // ("Yoasobi, Ikura" vs "Ikura & YOASOBI").
+    let shared = ka.iter().filter(|t| kb.contains(t)).count();
+    if shared == ka.len().min(kb.len()) {
         return true;
     }
-    jaro_winkler(&a, &b) >= 0.82
+    // Typos and spelling variants, judged without the filler words. Only between names
+    // of similar length: Jaro-Winkler rewards a shared start, so "Ado" ~ "Adore Delano".
+    let (ja, jb) = (ka.join(" "), kb.join(" "));
+    let (la, lb) = (ja.chars().count() as f64, jb.chars().count() as f64);
+    la.min(lb) / la.max(lb) >= 0.6 && jaro_winkler(&ja, &jb) >= 0.82
 }
 
 pub fn title_match(req: &str, cand: &str) -> bool {
@@ -272,5 +289,22 @@ pub fn keep_bad_copy(path: &Path) {
     match std::fs::copy(path, &bad) {
         Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", path.display(), bad.display())),
         Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", path.display())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artist_match_needs_a_telling_word() {
+        assert!(artist_match("YOASOBI", "YOASOBI feat. Ikura"));
+        assert!(artist_match("Yoasobi, Ikura", "Ikura & YOASOBI"));
+        assert!(artist_match("The Weeknd", "Weeknd"));
+        assert!(artist_match("Beyonce", "Beyoncé"), "accent");
+        assert!(artist_match("Aimer", "Aimerr"), "typo");
+        assert!(!artist_match("The Killers", "The Strokes"), "share only 'the'");
+        assert!(!artist_match("Ado", "Adore Delano"), "part of a word");
+        assert!(!artist_match("Taylor Swift", "James Taylor"));
     }
 }
