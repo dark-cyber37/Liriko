@@ -3,6 +3,7 @@ const { invoke } = window.__TAURI__.core;
 
 // Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
 addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("securitypolicyviolation", (e) => invoke("log_error", { message: `CSP blocked ${e.effectiveDirective}: ${e.blockedURI || "inline"}` }).catch(() => {}));
 addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;

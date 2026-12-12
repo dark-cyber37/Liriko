@@ -3,6 +3,7 @@ const { invoke } = window.__TAURI__.core;
 
 // Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
 addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("securitypolicyviolation", (e) => invoke("log_error", { message: `CSP blocked ${e.effectiveDirective}: ${e.blockedURI || "inline"}` }).catch(() => {}));
 addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
@@ -73,9 +74,6 @@ $("#find").addEventListener("keydown", (e) => { if (e.key === "Escape") clearSea
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("#find").focus(); $("#find").select(); }
 });
-const style = document.createElement("style");
-style.textContent = ".filtered { display: none !important; }";
-document.head.appendChild(style);
 
 // ---------- quick toggles ----------
 const QUICK = {

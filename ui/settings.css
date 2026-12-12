@@ -430,3 +430,6 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 
 /* "Unofficial" marker next to a source name */
 .lbl .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--stroke-strong); border-radius: 99px; font-size: 11px; line-height: 16px; font-weight: 600; color: var(--text-2); vertical-align: 1px; }
+
+/* rows hidden by "Find a setting" (was a <style> made in JS; the CSP blocks that) */
+.filtered { display: none !important; }
