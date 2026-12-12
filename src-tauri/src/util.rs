@@ -112,6 +112,18 @@ pub fn jaro_winkler(a: &str, b: &str) -> f64 {
     jaro + prefix as f64 * 0.1 * (1.0 - jaro)
 }
 
+/// The first name in an artist list: "Taylor Swift, Future" / "A & B" / "A x B" -> the first.
+fn first_artist(s: &str) -> &str {
+    let lower = s.to_lowercase();
+    let cut = [",", "&", ";", "/", " x ", " and ", " with ", " feat", " ft."]
+        .iter()
+        .filter_map(|sep| lower.find(sep))
+        .min()
+        .unwrap_or(s.len());
+    // `lower` may differ in byte length from `s` (rare letters): fall back to all of it
+    if lower.len() == s.len() { &s[..cut] } else { s }
+}
+
 pub fn artist_match(req: &str, cand: &str) -> bool {
     let (a, b) = (normalize_text(req), normalize_text(cand));
     if a.is_empty() || b.is_empty() {
@@ -135,6 +147,15 @@ pub fn artist_match(req: &str, cand: &str) -> bool {
     // ("Yoasobi, Ikura" vs "Ikura & YOASOBI").
     let shared = ka.iter().filter(|t| kb.contains(t)).count();
     if shared == ka.len().min(kb.len()) {
+        return true;
+    }
+    // Collaborations listed differently ("Ed Sheeran, Taylor Swift" vs "Taylor Swift,
+    // Future"): one side's lead artist, as whole words, is among the other's artists.
+    let lead_in = |x: &str, other: &str| {
+        let lead = normalize_text(first_artist(x));
+        !key(&lead).is_empty() && padded(other).contains(&padded(&lead))
+    };
+    if lead_in(req, &b) || lead_in(cand, &a) {
         return true;
     }
     // Typos and spelling variants, judged without the filler words. Only between names
@@ -310,5 +331,8 @@ mod tests {
         assert!(!artist_match("The Killers", "The Strokes"), "share only 'the'");
         assert!(!artist_match("Ado", "Adore Delano"), "part of a word");
         assert!(!artist_match("Taylor Swift", "James Taylor"));
+        assert!(artist_match("Ed Sheeran, Taylor Swift", "Taylor Swift, Future"), "collab listed differently");
+        assert!(artist_match("Ikura & Ado", "Ado, Vaundy"));
+        assert!(!artist_match("The Weeknd, Daft Punk", "The Killers, Blondie"), "leads differ, only 'the' shared");
     }
 }
