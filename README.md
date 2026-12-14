@@ -28,7 +28,7 @@
 > [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Try 0.4 beta](https://github.com/dark-cyber37/Liriko/releases)
 
 <p align="center">
-  <img alt="Japanese lyrics filling word by word, with romaji and an English translation underneath" src="assets/screenshots/hero.png">
+  <img alt="Liriko karaoke stage floating over a Windows desktop" src="assets/screenshots/demo.gif">
 </p>
 
 ## Why Liriko?
@@ -41,17 +41,24 @@
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
+      <img alt="Japanese lyrics filling word by word, with romaji and an English translation underneath" src="assets/screenshots/hero.png"><br>
+      <b>Word fill + romaji + translation</b><br>
+      <sub>Follow along in any language</sub>
+    </td>
+    <td align="center" width="50%">
       <img alt="Karaoke stage" src="assets/screenshots/stage.png"><br>
       <b>Karaoke stage</b><br>
       <sub>Scroll through the whole song</sub>
     </td>
-    <td align="center" width="33%">
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img alt="Mini player" src="assets/screenshots/mini.png"><br>
       <b>Mini player</b><br>
       <sub>Compact card with album art</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="50%">
       <img alt="Romaji as the main line" src="assets/screenshots/latin.png"><br>
       <b>Latin letters first</b><br>
       <sub>Sing along without reading kanji or hangul</sub>
