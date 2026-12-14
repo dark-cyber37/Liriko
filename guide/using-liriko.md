@@ -93,4 +93,4 @@ Open it with a **double-click on the tray icon**, the tray menu, or the toolbar.
 
 ---
 
-[← Getting started](getting-started.md) · Next: Look & Theme *(coming)* · [Back to the guide](README.md)
+[← Getting started](getting-started.md) · Next: [Look & Theme](look-and-theme.md) · [Back to the guide](README.md)
