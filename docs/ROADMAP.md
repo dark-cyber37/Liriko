@@ -8,9 +8,12 @@
 **0.2.0** (stable): floating synced lyrics on Windows, karaoke stage + word fill, mini player,
 romanization/translation with Latin-first and an offline fallback, lyrics search, saved looks,
 editable shortcuts, tap sync, release channels.
-**0.3.0** (beta, then stable): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
+**0.3.0 / 0.3.1** (stable): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
-tests in CI and a local crash report.
+tests in CI, local crash report, and crash-safe settings.
+**0.4.0** *(in beta — `0.4.0-beta.2` out)*: opt-in unofficial sources (Musixmatch & Google Translate), auto-update, simpler tray menu,
+remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide, and security/accessibility hardening.
+Still ahead for 0.4: offline Indian scripts, taskbar ticker, lyrics library, listening stats, and app translations.
 
 ## Goal
 
@@ -22,7 +25,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** | Everyday use | Auto-update · Simpler tray menu · Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations |
+| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations |
 | **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
@@ -78,7 +81,7 @@ Show "Listening: Song — Artist" and, optionally, the current lyric line in Dis
 
 ## 0.4 — Everyday use
 
-### Auto-update · M
+### Auto-update · M ✓ done
 Liriko updates itself, following its channel (stable / beta / dev).
 - How: Tauri updater plugin; release workflow signs the installer and publishes `latest.json` per channel.
 - Needs: an update signing key (kept in GitHub secrets), a "Check for updates" row in Settings.
@@ -101,7 +104,7 @@ Liriko remembers what played.
 - Weekly and yearly view; export as an image.
 - Depends on: lyrics library. Local only.
 
-### Simpler tray menu · S
+### Simpler tray menu · S ✓ done
 Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
 
 ### Offline Indian scripts · S–M
