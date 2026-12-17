@@ -15,7 +15,10 @@ pub fn on_battery() -> bool {
     unsafe { GetSystemPowerStatus(&mut st).is_ok() && st.ACLineStatus == 0 }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use crate::linux::on_battery;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn on_battery() -> bool {
     false
 }

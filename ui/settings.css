@@ -427,3 +427,7 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
   font: 600 12px/18px var(--font); color: var(--on-accent); background: var(--accent); border: 0;
 }
 .upd-pill:hover { background: var(--accent-hover); }
+/* Wayland: what to bind in the system's keyboard settings */
+#wayland-keys { margin-bottom: 12px; }
+.cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; align-items: baseline; }
+.cmds code { font: 12px/18px ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; color: var(--text-2); user-select: all; overflow-wrap: anywhere; }

@@ -20,6 +20,12 @@ fn layout_flags(s: &Settings) -> (bool, bool, bool) {
 /// Menu label with its current shortcut on the right ("Hide lyrics\tCtrl+Alt+L").
 fn with_key(label: &str, s: &Settings, action: &str) -> String {
     match s.hotkeys.get(action).filter(|k| !k.is_empty()) {
+        // Linux trays show a tab as a plain gap; on Wayland the shortcuts don't exist
+        #[cfg(target_os = "linux")]
+        Some(k) if !crate::linux::is_wayland() => format!("{label}  ({k})"),
+        #[cfg(target_os = "linux")]
+        Some(_) => label.to_string(),
+        #[cfg(not(target_os = "linux"))]
         Some(k) => format!("{label}\t{k}"),
         None => label.to_string(),
     }
@@ -172,6 +178,8 @@ static CLICKS: AtomicU64 = AtomicU64::new(0);
 /// Until when (ms) clicks belong to a double-click that already opened Settings.
 static IGNORE_UNTIL: AtomicU64 = AtomicU64::new(0);
 const DOUBLE_CLICK_MS: u64 = 280;
+#[cfg(target_os = "linux")]
+static LAST_CLICK: AtomicU64 = AtomicU64::new(0);
 
 fn on_icon(app: &AppHandle, event: TrayIconEvent) {
     let now = crate::util::now_ms().max(0) as u64;
@@ -179,6 +187,14 @@ fn on_icon(app: &AppHandle, event: TrayIconEvent) {
         TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
             if now < IGNORE_UNTIL.load(Ordering::SeqCst) {
                 return; // second half of a double-click
+            }
+            // Linux trays send two plain clicks for a double-click
+            #[cfg(target_os = "linux")]
+            if now.saturating_sub(LAST_CLICK.swap(now, Ordering::SeqCst)) < DOUBLE_CLICK_MS {
+                CLICKS.fetch_add(1, Ordering::SeqCst); // cancels the waiting single click
+                IGNORE_UNTIL.store(now + 400, Ordering::SeqCst);
+                crate::show_settings(app);
+                return;
             }
             let me = CLICKS.fetch_add(1, Ordering::SeqCst) + 1;
             let app = app.clone();

@@ -262,7 +262,9 @@ pub fn open_page(url: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     std::process::Command::new("open").arg(url).spawn().map_err(|e| e.to_string())?;
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    crate::linux::system_command("xdg-open").arg(url).spawn().map_err(|e| e.to_string())?;
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     std::process::Command::new("xdg-open").arg(url).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }

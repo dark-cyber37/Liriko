@@ -144,7 +144,7 @@ pub fn duration_match(req: f64, cand: f64) -> bool {
 
 pub fn is_browser(source_app: &str) -> bool {
     let s = source_app.to_lowercase();
-    ["chrome", "msedge", "firefox", "opera", "brave", "vivaldi", "iexplore", "browser"]
+    ["chrome", "chromium", "msedge", "firefox", "opera", "brave", "vivaldi", "iexplore", "browser"]
         .iter()
         .any(|b| s.contains(b))
 }

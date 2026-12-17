@@ -169,9 +169,22 @@ function applySettings(s) {
   body.classList.toggle("spacious", !!settings.spacious);
   R.applyFrame(body, settings, currentArtUrl());
   if (settings.moveMode) body.classList.remove("hovered");
+  showToolKeys();
   if (prevArt !== settings.artColors) applyArt();
   classic.reset();
   stage.reset();
+}
+
+// Toolbar tooltips show the shortcut as it is set now
+function showToolKeys() {
+  const keys = settings.hotkeys || {};
+  const action = { layout: "stage", move: "unlock" };
+  const arrows = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
+  for (const b of document.querySelectorAll("#tools button[data-act]")) {
+    const key = keys[action[b.dataset.act] || b.dataset.act];
+    b.dataset.label ??= b.title;
+    b.title = key ? `${b.dataset.label} (${key.split("+").map((k) => arrows[k] || k).join("+")})` : b.dataset.label;
+  }
 }
 
 // Smart contrast: brighter background behind the lyrics -> stronger outline.
