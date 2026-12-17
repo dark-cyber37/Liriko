@@ -9,7 +9,7 @@
    Liriko is new and not yet signed, so Windows doesn't recognize it yet.
 3. Start Liriko from the last installer page or the Start menu.
 
-Needs Windows 10 or 11.
+Needs Windows 10 or 11. On Linux? See [Liriko on Linux](linux.md) for the install, then continue here.
 
 ## 2. First start
 

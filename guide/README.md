@@ -1,6 +1,6 @@
 # Liriko user guide
 
-How to use Liriko, the floating synced-lyrics app for Windows. Pages follow the version on this branch.
+How to use Liriko, the floating synced-lyrics app for Windows and Linux. Pages follow the version on this branch.
 
 **New here?** Start with **[Getting started](getting-started.md)**: install, first run, and the few things worth knowing.
 
@@ -13,6 +13,7 @@ How to use Liriko, the floating synced-lyrics app for Windows. Pages follow the 
 | Look & Theme *(coming)* | Layouts, fonts, colors, backgrounds and borders, saved and shared looks |
 | Lyrics & languages *(coming)* | Where lyrics come from, wrong lyrics, timing, romaji, the Japanese dictionary, translation |
 | Window & more *(coming)* | Monitors, fullscreen apps, updates, Discord status, battery saver |
+| [Liriko on Linux](linux.md) | Install, tray, shortcuts on Wayland, what differs from Windows |
 | Troubleshooting *(coming)* | No lyrics, wrong romaji, SmartScreen, sending a bug report |
 
 ## Quick answers
