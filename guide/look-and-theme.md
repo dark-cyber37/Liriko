@@ -66,7 +66,7 @@ Pick a built-in theme to start from, then tweak any setting below:
 
 ### Settings window colors
 
-Under **Theme → This window**, **Settings colors** lets you pick **System** (follows Windows light/dark mode), **Light**, or **Dark** for the Settings window itself.
+Under **Theme → This window**, **Settings colors** lets you pick **System** (follows your system's light/dark mode), **Light**, or **Dark** for the Settings window itself.
 
 ## Saved and shared looks
 

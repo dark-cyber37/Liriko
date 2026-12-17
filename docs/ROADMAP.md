@@ -31,7 +31,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
 | **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
 | **1.0** | Public launch | Opt-in unofficial sources · Microsoft Store · winget · privacy page · website + demo |
-| any time | Platforms | macOS release builds · Linux version |
+| any time | Platforms | macOS release builds |
 
 Shared building blocks are built once and reused:
 - **Lyrics library** (0.4) → listening stats, quote images, learn mode.
@@ -234,12 +234,9 @@ The code already supports macOS (Spotify and Music). Missing: reliable builds an
 - Build: GitHub's Mac runners, or a Mac using `build-mac.sh`.
 - Sign and notarize: Apple Developer account (99 USD/year), so users don't need right-click → Open.
 
-### Linux version · M
-- Now playing via **MPRIS** over D-Bus (`mpris` crate): Spotify, browsers, most players.
-- Transparent click-through windows depend on the compositor (works on most X11 and KDE; GNOME Wayland is limited).
-- Ship AppImage and .deb from the release workflow.
-
----
+### Linux version · M · built in 0.4, needs testers
+- Done: MPRIS now playing, overlay on X11 and XWayland, tray, autostart, AppImage + .deb, in-app updates. See `guide/linux.md`.
+- Later: global shortcuts through the Wayland portal (GlobalShortcuts), layer-shell overlay for KDE/Sway, smart contrast, ARM and Flatpak builds.
 
 ## Ideas parking lot
 Anything new goes here first, then into a milestone.

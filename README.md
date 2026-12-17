@@ -13,6 +13,7 @@
 <p align="center">
   <a href="../../releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/dark-cyber37/Liriko?label=download&color=2ec4a6"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a7bd5">
+  <img alt="Linux: AppImage and deb" src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb-e0a030">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/dark-cyber37/Liriko?color=8a8f98"></a>
 </p>
 
@@ -36,7 +37,7 @@
 - **Never gets in your way.** Always on top with full click-through — clicks pass straight to your game or app, and lyrics fade while your mouse is over them.
 - **Sing along in any language.** Word-by-word karaoke fill, offline romanization (including an offline Japanese kanji dictionary), **Latin letters first** mode, and optional English translation.
 - **Make it your own.** Switch between **Classic**, **Karaoke stage**, and **Mini player** layouts. Customize fonts, colors, glass/gradient/album-art backgrounds, and neon borders — then **Copy / Paste look** to share styles with friends.
-- **Fix anything in one key.** Nudge timing, tap along to sync (`Ctrl+Alt+T`), switch to the next lyrics match (`Ctrl+Alt+N`), or search LRCLib yourself.
+- **Fix anything in one key.** Nudge timing, tap along to sync (`Ctrl+Alt+T`, on Linux `Ctrl+Alt+Y`), switch to the next lyrics match (`Ctrl+Alt+N`), or search LRCLib yourself.
 - **Built for daily use.** Discord *"Listening to"* status, automatic battery saver, fullscreen hiding, and smart contrast.
 
 <table>
@@ -70,7 +71,8 @@
 
 1. **Download & run** `Liriko_x.y.z_x64-setup.exe` from **[the latest release](../../releases/latest)**.
    *(New & unsigned app: if Windows SmartScreen appears, click **More info → Run anyway**.)*
-2. **Play a song** in Spotify, Apple Music, YouTube Music, or any player that shows in Windows media controls.
+   **Linux** (new in 0.4): get the `.AppImage` or `.deb` and see [Install on Linux](guide/linux.md).
+2. **Play a song** in Spotify, Apple Music, YouTube Music, or any player that shows in your system's media controls.
 3. **Enjoy.** Liriko lives in your system tray — **click** the icon to hide/show lyrics, **double-click** for Settings.
 
 Read the **[User Guide](guide/README.md)** for layouts, themes, romaji, timing, and troubleshooting.
@@ -94,7 +96,7 @@ See [all shortcuts →](guide/using-liriko.md#shortcuts)
 - Liriko sends only the song title and artist to [LRCLib](https://lrclib.net) to fetch lyrics.
 - **Musixmatch** and **Google Translate** are **off by default** and clearly marked *Unofficial* in Settings → Lyrics → Online sources. Romanization works offline without them.
 - Update checks ask GitHub for the newest version; Discord status (off by default) talks only to the local Discord desktop app.
-- Settings, saved looks, and cached lyrics stay on your PC in `%APPDATA%\app.liriko\`. Lyrics belong to their respective owners.
+- Settings, saved looks, and cached lyrics stay on your PC in `%APPDATA%\app.liriko\` (Linux: `~/.local/share/app.liriko/`). Lyrics belong to their respective owners.
 
 </details>
 
@@ -114,7 +116,7 @@ See [all shortcuts →](guide/using-liriko.md#shortcuts)
 If Liriko makes listening to music better, **give the repo a ⭐** or share it with someone who sings along to songs in another language:
 
 ```text
-Liriko: floating synced lyrics for Windows, with karaoke fill, romaji and translation.
+Liriko: floating synced lyrics for Windows and Linux, with karaoke fill, romaji and translation.
 https://github.com/dark-cyber37/Liriko
 ```
 

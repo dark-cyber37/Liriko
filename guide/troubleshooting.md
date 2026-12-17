@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[← User guide](README.md)
+[← User guide](README.md) · On Linux, also see [Liriko on Linux](linux.md)
 
 ## No lyrics appear
 
@@ -34,7 +34,7 @@ When running the installer, Windows may show *"Windows protected your PC"*. Liri
 
 - Next to any setting you've changed, click **↺** to put its default back.
 - To reset shortcuts, go to Settings → **Shortcuts → Reset all shortcuts**.
-- All settings, saved looks, and cached lyrics are stored in `%APPDATA%\app.liriko\`.
+- All settings, saved looks, and cached lyrics are stored in `%APPDATA%\app.liriko\` (Linux: `~/.local/share/app.liriko/`).
 
 ## Sending a bug report
 

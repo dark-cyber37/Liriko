@@ -34,6 +34,9 @@ Markdown pages in `guide/` (kept on `main` by promote), written for the version 
 | 5 | Window & more (monitors, fullscreen, updates, Discord, battery) + Troubleshooting | M | |
 | 6 | Screenshots on each page | S | |
 
+### Done: Linux version (0.4)
+MPRIS now playing, X11 overlay (XWayland on Wayland), tray over D-Bus, command-line actions for Wayland shortcuts, AppImage + .deb with in-app updates. Left: try it on real GNOME, KDE and NVIDIA machines.
+
 ### Done: Simpler tray menu (0.4)
 18 → 6 items, layout as one choice, click hides/shows lyrics, double-click opens Settings.
 
@@ -48,7 +51,7 @@ Update notice, skip / remind later, signed update feed, one-click install. Left:
 
 What the numbers mean and when to bump which: [VERSIONING.md](VERSIONING.md).
 
-One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) for three channels. macOS builds are switched off for now (GitHub's Mac runners kept failing); the macOS code stays in the app. To switch them back on, add this to the build matrix in `release.yml` and `ci.yml`, and set `PLATFORMS=windows,macos` for the notes:
+One workflow (`.github/workflows/release.yml`) builds Windows (`.exe`, NSIS) and Linux (`.AppImage` + `.deb`, x86_64, on Ubuntu 22.04 so older systems can run them) for three channels. macOS builds are switched off for now (GitHub's Mac runners kept failing); the macOS code stays in the app. To switch them back on, add this to the build matrix in `release.yml` and `ci.yml`, and set `PLATFORMS=windows,linux,macos` for the notes:
 
 ```yaml
           - os: macos-latest
@@ -67,7 +70,7 @@ Channels:
 
 The installer version is always the plain `X.Y.Z` (Windows installers need that). For dev builds it comes from `src-tauri/tauri.conf.json` on `dev`, which should be the *next* version. Bump it after each stable release.
 
-Release text comes from `.github/scripts/release-notes.sh`: channel intro, download table with direct links, first-start help for Windows and macOS, and the commits since the previous release. For a stable or beta, write highlights in `.github/release-notes/<tag>.md` before tagging; they go at the top.
+Release text comes from `.github/scripts/release-notes.sh`: channel intro, download table with direct links, first-start help per system, and the commits since the previous release. For a stable or beta, write highlights in `.github/release-notes/<tag>.md` before tagging; they go at the top.
 
 Builds get `LIRIKO_CHANNEL` and `LIRIKO_BUILD` at compile time; the settings window shows them (`app_info` command). Your own `cargo run` builds show as "Local build".
 
@@ -75,6 +78,7 @@ Builds get `LIRIKO_CHANNEL` and `LIRIKO_BUILD` at compile time; the settings win
 
 - Rust (stable), via [rustup](https://rustup.rs)
 - **Windows:** Visual Studio Build Tools with "Desktop development with C++"; WebView2 (built into Windows 11)
+- **Linux:** `sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev` (names differ on other distributions)
 - **macOS:** Xcode Command Line Tools (`xcode-select --install`)
 - Optional, to build installers: `cargo install tauri-cli --version "^2" --locked`
 
@@ -91,6 +95,7 @@ The UI in `ui/` is plain HTML/CSS/JS, no build step.
 
 ```sh
 cargo tauri build --bundles nsis                                  # Windows
+cargo tauri build --bundles appimage,deb                          # Linux
 cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rustup target add aarch64-apple-darwin x86_64-apple-darwin)
 ```
 
@@ -102,6 +107,8 @@ cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rus
 | `state.rs` | settings, shared state, defaults (presets, hotkeys) |
 | `playback.rs` | platform-independent "now playing" publishing |
 | `smtc.rs` | Windows now playing (System Media Transport Controls) + album art |
+| `nowplaying_linux.rs` | Linux now playing (MPRIS over D-Bus) + album art |
+| `linux.rs` | Linux only: X11 pointer / fullscreen queries, session setup, autostart, battery |
 | `nowplaying_mac.rs` | macOS now playing (Spotify / Music via AppleScript) |
 | `lyrics.rs` | cache, LRCLib, Musixmatch fallback, LRC / enhanced LRC / richsync parsing, offsets, search |
 | `musixmatch.rs` | Musixmatch desktop API |
@@ -118,5 +125,8 @@ cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rus
 ## Platform notes
 
 - macOS has no public system-wide Now Playing API for third-party apps, so Liriko asks Spotify and Music directly. `Info.plist` holds the permission text and hides the Dock icon.
-- Fullscreen hide and smart contrast are Windows-only; the settings window hides them elsewhere.
+- Smart contrast is Windows-only, fullscreen hide is Windows and Linux; the settings window hides them elsewhere (`data-os`).
+- Linux always runs on X11 (XWayland on a Wayland desktop): Wayland has no way to place a window or keep it on top. `LIRIKO_GDK_BACKEND=wayland` overrides this for experiments.
+- Linux creates the overlay hidden and shows it in setup: GNOME otherwise adds a title bar's height to the window each time its size is restored. Read its geometry with `rect_of`, never `outer_size`.
+- `liriko --toggle` and friends go through the single-instance callback (`run_option`). They use the same action names as the shortcuts; a test keeps both lists in step.
 - Transparent windows on macOS need `macOSPrivateApi` (set in `tauri.conf.json`). That rules out the Mac App Store, which is fine for direct downloads.

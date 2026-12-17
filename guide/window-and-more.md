@@ -18,7 +18,7 @@ Under **When to step aside**:
 | **Fade when the mouse is over the lyrics** | Fades the lyrics while your pointer is over them so you can read what is underneath (hold **Ctrl** to show the toolbar instead) |
 | **Hide when no music plays for** | **Never**, **15 s**, **30 s**, **1 min**, or **5 min** — comes back as soon as a song starts |
 | **Hide during fullscreen apps** | Hides the lyrics when a game or video is fullscreen on the same monitor |
-| **Smart contrast** | Reads the screen behind the lyrics and strengthens the outline on bright backgrounds. *While this is on, Liriko does not show up in screenshots or recordings.* |
+| **Smart contrast** | Reads the screen behind the lyrics and strengthens the outline on bright backgrounds (Windows only). *While this is on, Liriko does not show up in screenshots or recordings.* |
 
 ## Monitors and position
 
@@ -32,7 +32,7 @@ Under **Position**:
 
 Under **Startup**:
 
-- **Start with Windows**: Launch Liriko automatically when you sign in.
+- **Start with Windows** (Linux: **Start at login**): Launch Liriko automatically when you sign in.
 - **First-run guide**: Click **Show the guide** to replay the 3-step welcome guide.
 
 Under **Updates**:
