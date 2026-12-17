@@ -5,8 +5,8 @@
   --accent: #6cffd4;
   --trans: #ffe2a6;
   --ol: 1;
-  /* Windows fonts first, then the closest macOS fonts, then CJK fallbacks */
-  --lyric-font: "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", -apple-system, sans-serif;
+  /* Windows fonts first, then the closest macOS and Linux fonts, then CJK fallbacks */
+  --lyric-font: "Bahnschrift", "DIN Alternate", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "DejaVu Sans Condensed", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", "Segoe UI", -apple-system, sans-serif;
   --lyric-stretch: 87.5%;
   --sub-font: "Segoe UI Variable Text", "Segoe UI", -apple-system, "SF Pro Text", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif;
   /* drop-shadow (not text-shadow) so the karaoke wipe stays clean */
@@ -15,7 +15,7 @@
 }
 [data-font="segoe"] { --lyric-font: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", "Yu Gothic UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif; --lyric-stretch: 100%; }
 [data-font="sitka"] { --lyric-font: "Sitka Heading", "Sitka Text", "New York", Georgia, "Yu Mincho", "Hiragino Mincho ProN", "Batang", "SimSun", "Songti SC", serif; --lyric-stretch: 100%; }
-[data-font="gothic"] { --lyric-font: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif; --lyric-stretch: 100%; }
+[data-font="gothic"] { --lyric-font: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans CJK JP", "Malgun Gothic", "Apple SD Gothic Neo", "Microsoft YaHei UI", "PingFang SC", sans-serif; --lyric-stretch: 100%; }
 
 .lyr .text {
   font-family: var(--lyric-font);
@@ -34,6 +34,9 @@
   filter: var(--halo);
   line-height: 1.25;
 }
+/* Linux (WebKitGTK) forgets to clear the outer edge of a drop-shadow when a line changes and
+   leaves dark specks. An invisible outline makes the repainted area big enough. */
+.linux :is(.lyr .text, .lyr .roman, .lyr .trans, .dots, .gap, #status) { outline: calc(14px * var(--ol)) solid transparent; }
 .lyr .roman { color: var(--accent); font-weight: 450; font-style: italic; }
 .lyr .trans { color: var(--trans); font-weight: 450; }
 /* original script shown small under Latin-first lines */

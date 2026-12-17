@@ -33,6 +33,8 @@
     "active": true,
     "targets": [
       "nsis",
+      "appimage",
+      "deb",
       "app",
       "dmg"
     ],
@@ -48,6 +50,11 @@
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "sound"
       }
     },
     "macOS": {

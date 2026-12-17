@@ -202,7 +202,8 @@ pub fn migrate_look(v: &mut serde_json::Value) {
 
 pub fn default_hotkeys() -> BTreeMap<String, String> {
     [
-        ("tap", "Ctrl+Alt+T"),
+        // Ctrl+Alt+T opens a terminal on most Linux desktops
+        ("tap", if cfg!(target_os = "linux") { "Ctrl+Alt+Y" } else { "Ctrl+Alt+T" }),
         ("stage", "Ctrl+Alt+K"),
         ("align", "Ctrl+Alt+A"),
         ("toggle", "Ctrl+Alt+L"),

@@ -2,7 +2,7 @@
 name = "liriko"
 version = "0.1.0"
 edition = "2021"
-description = "Floating synced lyrics for Windows and macOS"
+description = "Floating synced lyrics for Windows, Linux and macOS"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -29,6 +29,14 @@ tauri-plugin-single-instance = "2"
 # Put the Japanese dictionary (IPADIC, ~15-20 MB) inside the app.
 # Without it, Liriko loads a downloaded copy from <app data>/dict/ipadic when present.
 ja-dict-embed = ["lindera/embed-ipadic"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Tray over D-Bus: left click and tooltips work, no appindicator library needed
+tauri = { version = "2", features = ["linux-ksni"] }
+# Now playing (MPRIS)
+zbus = "5"
+# Mouse position, Ctrl key, fullscreen check
+x11rb = "0.13"
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"

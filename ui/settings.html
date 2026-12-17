@@ -101,10 +101,10 @@
           <div class="row" data-key-row="font">
             <div class="lbl">Font</div>
             <div class="seg fonts" data-key="font">
-              <button value="bahnschrift" style="font-family: Bahnschrift, 'DIN Alternate'; font-stretch: 87.5%">Bahnschrift</button>
+              <button value="bahnschrift" style="font-family: Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Ubuntu Condensed', 'DejaVu Sans Condensed', sans-serif; font-stretch: 87.5%">Bahnschrift</button>
               <button value="segoe" style="font-family: 'Segoe UI Variable Display','Segoe UI', -apple-system">Segoe</button>
               <button value="sitka" style="font-family: 'Sitka Heading', 'New York', Georgia, serif">Sitka</button>
-              <button value="gothic" style="font-family: 'Yu Gothic UI', 'Hiragino Sans'">Yu Gothic</button>
+              <button value="gothic" style="font-family: 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans CJK JP', sans-serif">Yu Gothic</button>
             </div>
           </div>
           <label class="row" data-key-row="fontScale">
@@ -250,7 +250,7 @@
         <h2>This window</h2>
         <div class="card">
           <div class="row" data-key-row="uiTheme">
-            <div class="lbl">Settings colors<small>System follows your Windows light or dark mode.</small></div>
+            <div class="lbl">Settings colors<small>System follows your system's light or dark mode.</small></div>
             <div class="seg" data-key="uiTheme"><button value="system">System</button><button value="light">Light</button><button value="dark">Dark</button></div>
           </div>
         </div>
@@ -356,7 +356,7 @@
               <button value="0">Never</button><button value="15">15 s</button><button value="30">30 s</button><button value="60">1 min</button><button value="300">5 min</button>
             </div>
           </div>
-          <label class="row" data-key-row="hideFullscreen" data-os="windows">
+          <label class="row" data-key-row="hideFullscreen" data-os="windows linux">
             <div class="lbl">Hide during fullscreen apps<small>Games and videos in fullscreen on the same screen.</small></div>
             <input type="checkbox" class="switch" data-key="hideFullscreen">
           </label>
@@ -441,7 +441,13 @@
       <!-- SHORTCUTS -->
       <section class="page" data-panel="keys" hidden>
         <h1>Shortcuts</h1>
-        <p class="note">Work everywhere, even in games. Click one and press new keys. Backspace turns it off, Esc cancels.</p>
+        <p class="note"><span id="hk-everywhere">Work everywhere, even in games. </span>Click one and press new keys. Backspace turns it off, Esc cancels.</p>
+        <div class="card" id="wayland-keys" hidden>
+          <div class="row stack">
+            <div class="lbl">Shortcuts on Wayland<small>Your desktop (Wayland) doesn't pass these keys to apps, so they only work while an older (X11) app is in front. To make them work everywhere, open your system's keyboard settings, add a custom shortcut, and give it one of these commands.</small></div>
+            <div class="cmds" id="wayland-cmds"></div>
+          </div>
+        </div>
         <div class="card" id="hk-list"></div>
         <div class="hk-problems" id="hk-problems" role="alert" hidden></div>
         <div class="foot"><button id="hk-reset" class="btn">Reset all shortcuts</button></div>
@@ -509,8 +515,8 @@
         <h3>Three keys worth knowing</h3>
         <div class="card">
           <div class="row"><div class="lbl">Toolbar: timing, size, next lyrics</div><span class="keys"><kbd>Ctrl</kbd> over lyrics</span></div>
-          <div class="row"><div class="lbl">Show or hide lyrics</div><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></span></div>
-          <div class="row"><div class="lbl">Fix timing: tap as a line starts</div><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd></span></div>
+          <div class="row"><div class="lbl">Show or hide lyrics</div><span class="keys" data-hk="toggle"></span></div>
+          <div class="row"><div class="lbl">Fix timing: tap as a line starts</div><span class="keys" data-hk="tap"></span></div>
         </div>
         <div class="guide-actions"><button class="btn" data-g="back">Back</button><button class="btn accent" data-g="done">Done</button></div>
       </section>

@@ -100,6 +100,19 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("#find").focus(); $("#find").select(); }
 });
 
+// ---------- Wayland: commands to bind in the system's keyboard settings ----------
+function showWaylandKeys(cmd) {
+  const box = $("#wayland-cmds");
+  box.textContent = "";
+  for (const [opt, what] of [["toggle", "Show / hide lyrics"], ["next", "Next lyrics match"], ["tap", "Tap sync"], ["unlock", "Unlock to move"], ["earlier", "Lyrics earlier"], ["later", "Lyrics later"], ["settings", "Open Settings"]]) {
+    const label = document.createElement("span"); label.textContent = what;
+    const code = document.createElement("code"); code.textContent = `${cmd} --${opt}`;
+    box.append(label, code);
+  }
+  $("#wayland-keys").hidden = false;
+  $("#hk-everywhere").hidden = true;
+}
+
 // ---------- quick toggles ----------
 const QUICK = {
   show: { on: () => !settings.paused, flip: () => ({ paused: !settings.paused }) },
@@ -571,6 +584,9 @@ function renderHotkeys() {
   const box = $("#hk-list");
   const map = settings.hotkeys || {};
   box.textContent = "";
+  for (const el of $$("[data-hk]")) { // the first-run guide
+    el.replaceChildren(...pretty(map[el.dataset.hk]).split(" + ").map((k) => Object.assign(document.createElement("kbd"), { textContent: k })));
+  }
   for (const action of Object.keys(HK_LABELS)) {
     const row = document.createElement("div"); row.className = "row";
     const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = HK_LABELS[action];
@@ -609,7 +625,7 @@ window.addEventListener("keydown", (e) => {
   if (e.shiftKey) mods.push("Shift");
   if (e.metaKey) mods.push("Super");
   const k = keyName(e.code);
-  if (!mods.length && !/^F\d+$/.test(k)) { showProblems(["Use at least one of Ctrl, Alt, Shift or Win with the key."]); return; }
+  if (!mods.length && !/^F\d+$/.test(k)) { showProblems(["Use at least one of Ctrl, Alt, Shift or the Windows/Super key with the key."]); return; }
   recording = null;
   saveHotkey(action, [...mods, k].join("+"));
 }, true);
@@ -795,12 +811,13 @@ function tick(now) {
 
   const os = await invoke("platform").catch(() => "windows");
   document.documentElement.dataset.os = os;
-  for (const el of $$("[data-os]")) if (el.dataset.os !== os) el.remove();
-  if (os === "macos") {
+  for (const el of $$("[data-os]")) if (!el.dataset.os.split(" ").includes(os)) el.remove();
+  if (os !== "windows") {
     for (const el of $$(".lbl")) if (el.firstChild && el.firstChild.nodeType === 3) el.firstChild.textContent = el.firstChild.textContent.replace("Start with Windows", "Start at login");
   }
 
   invoke("app_info").then((i) => {
+    if (i && i.waylandCommand) showWaylandKeys(i.waylandCommand);
     if (i && i.discord === false) {
       $$('[data-key="discord"] button').forEach((b) => { b.disabled = true; });
       $("#discord-note").textContent = "Not available in this build yet.";

@@ -89,6 +89,15 @@ mod platform {
                 x >= p.x && x < p.x + s.width as i32 && y >= p.y && y < p.y + s.height as i32
             })
             .or_else(|| list.first())?;
+        // Linux desktops tell where their panels are
+        #[cfg(target_os = "linux")]
+        {
+            let r = m.work_area();
+            let (p, s) = (r.position, r.size);
+            if s.width > 0 && s.height > 0 {
+                return Some(Area { left: p.x, top: p.y, right: p.x + s.width as i32, bottom: p.y + s.height as i32 });
+            }
+        }
         let (p, s, k) = (m.position(), m.size(), m.scale_factor());
         Some(Area {
             left: p.x,
@@ -98,6 +107,10 @@ mod platform {
         })
     }
 
+    #[cfg(target_os = "linux")]
+    pub use crate::linux::fullscreen_app_in_front;
+
+    #[cfg(not(target_os = "linux"))]
     pub fn fullscreen_app_in_front(_our_center: (i32, i32)) -> bool {
         false
     }
@@ -108,10 +121,8 @@ pub use platform::fullscreen_app_in_front;
 /// After a drag: pull the window flush to nearby edges, or to the horizontal/vertical center.
 /// Returns true when it moved.
 pub fn snap(win: &WebviewWindow) -> bool {
-    let (Ok(p), Ok(s), Ok(scale)) = (win.outer_position(), win.outer_size(), win.scale_factor()) else {
-        return false;
-    };
-    let (w, h) = (s.width as i32, s.height as i32);
+    let (Some(p), Ok(scale)) = (crate::rect_of(win), win.scale_factor()) else { return false };
+    let (w, h) = (p.w as i32, p.h as i32);
     let Some(r) = platform::work_area_at(win, p.x + w / 2, p.y + h / 2) else { return false };
     let th = (28.0 * scale) as i32;
     let gap = (12.0 * scale) as i32;
@@ -141,9 +152,9 @@ pub fn snap(win: &WebviewWindow) -> bool {
 
 /// Place the window at a preset spot ("bottom-center", "top-left", ...) on the monitor at (x, y).
 pub fn place(win: &WebviewWindow, at: (i32, i32), preset: &str) {
-    let (Ok(s), Ok(scale)) = (win.outer_size(), win.scale_factor()) else { return };
+    let (Some(s), Ok(scale)) = (crate::rect_of(win), win.scale_factor()) else { return };
     let Some(r) = platform::work_area_at(win, at.0, at.1) else { return };
-    let (w, h) = (s.width as i32, s.height as i32);
+    let (w, h) = (s.w as i32, s.h as i32);
     let margin = (24.0 * scale) as i32;
     let x = match preset {
         "bottom-left" | "top-left" => r.left + margin,

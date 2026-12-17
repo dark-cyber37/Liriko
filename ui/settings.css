@@ -433,3 +433,8 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 
 /* rows hidden by "Find a setting" (was a <style> made in JS; the CSP blocks that) */
 .filtered { display: none !important; }
+
+/* Wayland: what to bind in the system's keyboard settings */
+#wayland-keys { margin-bottom: 12px; }
+.cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; align-items: baseline; }
+.cmds code { font: 12px/18px ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; color: var(--text-2); user-select: all; overflow-wrap: anywhere; }

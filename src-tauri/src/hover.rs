@@ -13,7 +13,12 @@ fn cursor(_win: &tauri::WebviewWindow) -> Option<(f64, f64)> {
     Some((p.x as f64, p.y as f64))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn cursor(_win: &tauri::WebviewWindow) -> Option<(f64, f64)> {
+    crate::linux::pointer().map(|(x, y, _)| (x, y))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn cursor(win: &tauri::WebviewWindow) -> Option<(f64, f64)> {
     let p = win.cursor_position().ok()?;
     Some((p.x, p.y))
@@ -37,7 +42,12 @@ fn ctrl_down() -> bool {
     unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) & FLAG_MASK_CONTROL != 0 }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+fn ctrl_down() -> bool {
+    crate::linux::pointer().is_some_and(|(_, _, ctrl)| ctrl)
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn ctrl_down() -> bool {
     false
 }
@@ -79,12 +89,9 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
         if tick.is_multiple_of(25) {
             let now_fs = hide_fullscreen
                 && !move_mode
-                && match (win.outer_position(), win.outer_size()) {
-                    (Ok(p), Ok(s)) => {
-                        crate::screen::fullscreen_app_in_front((p.x + s.width as i32 / 2, p.y + s.height as i32 / 2))
-                    }
-                    _ => false,
-                };
+                && crate::rect_of(&win).is_some_and(|r| {
+                    crate::screen::fullscreen_app_in_front((r.x + r.w as i32 / 2, r.y + r.h as i32 / 2))
+                });
             if now_fs != fullscreen {
                 fullscreen = now_fs;
                 let _ = app.emit("fullscreen", fullscreen);
@@ -108,6 +115,8 @@ pub fn run(app: AppHandle, sh: Arc<Shared>) {
         }
 
         let now_hovered = !move_mode && !interactive && hover_hide && over && !ctrl;
+        #[cfg(target_os = "linux")]
+        let now_hovered = now_hovered && !crate::linux::pointer_lost();
         if now_hovered != hovered {
             hovered = now_hovered;
             let _ = app.emit("hover", hovered);

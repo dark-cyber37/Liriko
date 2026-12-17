@@ -7,19 +7,24 @@ mod enrich;
 mod hotkeys;
 mod hover;
 mod jadict;
+#[cfg(target_os = "linux")]
+mod linux;
 mod log;
 mod lyrics;
 mod musixmatch;
 mod playback;
 mod power;
 mod screen;
-// "now playing" source: Windows media controls, or Spotify/Music on macOS
+// "now playing" source: Windows media controls, MPRIS on Linux, or Spotify/Music on macOS
 #[cfg(windows)]
 mod smtc;
 #[cfg(target_os = "macos")]
 #[path = "nowplaying_mac.rs"]
 mod smtc;
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+#[path = "nowplaying_linux.rs"]
+mod smtc;
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod smtc {
     // No now-playing source on this platform yet.
     pub fn run(_app: tauri::AppHandle, _sh: std::sync::Arc<crate::state::Shared>) {}
@@ -43,9 +48,14 @@ const TRAY_ON: &[u8] = include_bytes!("../icons/tray-on.png");
 const TRAY_OFF: &[u8] = include_bytes!("../icons/tray-off.png");
 const TRAY_HIDDEN: &[u8] = include_bytes!("../icons/tray-hidden.png");
 
-fn rect_of(win: &WebviewWindow) -> Option<WinRect> {
-    let p = win.outer_position().ok()?;
-    let s = win.outer_size().ok()?;
+/// Position and size of the overlay: always read through this, so it matches what
+/// `set_position` / `set_size` take.
+pub fn rect_of(win: &WebviewWindow) -> Option<WinRect> {
+    // some window managers report a title bar for the overlay although it has none
+    #[cfg(target_os = "linux")]
+    let (p, s) = (win.inner_position().ok()?, win.inner_size().ok()?);
+    #[cfg(not(target_os = "linux"))]
+    let (p, s) = (win.outer_position().ok()?, win.outer_size().ok()?);
     Some(WinRect { x: p.x, y: p.y, w: s.width, h: s.height })
 }
 
@@ -108,7 +118,9 @@ fn set_autostart(on: bool) {
     let _ = std::fs::write(plist, body);
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+use linux::set_autostart;
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn set_autostart(_on: bool) {}
 
 /// Tray icon + tooltip follow the state: lyrics showing, none found, or hidden.
@@ -146,8 +158,8 @@ pub fn toggle_layout(s: &mut Settings) {
 /// Grow the window for the karaoke stage / shrink back for classic, keeping the
 /// edge it is anchored to (bottom by default) in place.
 fn fit_height_for_layout(win: &WebviewWindow, s: &Settings) {
-    let (Ok(pos), Ok(size), Ok(scale)) = (win.outer_position(), win.outer_size(), win.scale_factor()) else { return };
-    let h = size.height as f64 / scale;
+    let (Some(r), Ok(scale)) = (rect_of(win), win.scale_factor()) else { return };
+    let h = r.h as f64 / scale;
     let target = if s.layout == "stage" {
         h.max(40.0 + 62.0 * s.stage_lines as f64 * s.font_scale.max(0.8))
     } else if h > 260.0 {
@@ -160,12 +172,12 @@ fn fit_height_for_layout(win: &WebviewWindow, s: &Settings) {
     }
     let new_h = (target * scale).round() as i32;
     let y = match s.valign.as_str() {
-        "top" => pos.y,
-        "middle" => pos.y + (size.height as i32 - new_h) / 2,
-        _ => pos.y + size.height as i32 - new_h,
+        "top" => r.y,
+        "middle" => r.y + (r.h as i32 - new_h) / 2,
+        _ => r.y + r.h as i32 - new_h,
     };
-    let _ = win.set_size(PhysicalSize::new(size.width, new_h as u32));
-    let _ = win.set_position(PhysicalPosition::new(pos.x, y));
+    let _ = win.set_size(PhysicalSize::new(r.w, new_h as u32));
+    let _ = win.set_position(PhysicalPosition::new(r.x, y));
 }
 
 /// Change settings, apply side effects, persist, tell the UI and the tray.
@@ -598,7 +610,53 @@ fn app_info(app: AppHandle) -> serde_json::Value {
         "channel": option_env!("LIRIKO_CHANNEL").unwrap_or("local"),
         "build": option_env!("LIRIKO_BUILD").unwrap_or(""),
         "discord": !discord::CLIENT_ID.is_empty(),
+        "waylandCommand": wayland_command(),
     })
+}
+
+/// On a Wayland desktop: the command to bind to keys in the system settings, because
+/// Wayland doesn't pass global shortcuts to apps. None everywhere else.
+fn wayland_command() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    return linux::is_wayland().then(linux::command);
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
+/// Started with an option while Liriko runs ("liriko --toggle"): the running copy does it.
+fn run_option(app: &AppHandle, args: &[String]) {
+    let Some(sh) = app.try_state::<Arc<Shared>>().map(|s| s.inner().clone()) else { return };
+    let action = args.iter().skip(1).find_map(|a| option_action(a));
+    match action {
+        Some("quit") => {
+            remember_window(app, &sh);
+            sh.save_settings();
+            app.exit(0);
+        }
+        Some("settings") => show_settings(app),
+        Some(a) => hotkey(app, &sh, a),
+        // Opened again from the app menu. Linux desktops may have no tray: show Settings there.
+        None if cfg!(target_os = "linux") => show_settings(app),
+        None => {
+            let _ = app.emit("toast", "Liriko is already running (tray icon)");
+        }
+    }
+}
+
+/// "--reset-offset" -> "reset_offset": the same actions as the global shortcuts, plus two.
+fn option_action(arg: &str) -> Option<&'static str> {
+    const ACTIONS: [&str; 12] = [
+        "toggle", "unlock", "mini", "stage", "align", "next", "tap", "earlier", "later", "reset_offset", "settings", "quit",
+    ];
+    let name = arg.strip_prefix("--")?.replace('-', "_");
+    ACTIONS.into_iter().find(|a| *a == name)
+}
+
+fn show_settings(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = open_settings_window(&app);
+    });
 }
 
 /// "windows" | "macos" | "linux": the UI hides options that don't apply.
@@ -613,18 +671,32 @@ fn lock_window(app: AppHandle, sh: State<'_, Arc<Shared>>) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    linux::prepare_env();
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // Shown in setup instead: if it appears before its title bar is off, GNOME adds the title
+    // bar's height to the window.
+    #[cfg(target_os = "linux")]
+    for w in &mut context.config_mut().app.windows {
+        w.visible = false;
+    }
     tauri::Builder::default()
         // First plugin, so a second copy quits before anything else starts.
-        // The running copy says hi instead (no fixed port another app could hold).
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let _ = app.emit("toast", "Liriko is already running (tray icon)");
-        }))
+        // The running copy reacts instead (no fixed port another app could hold).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| run_option(app, &args)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            // "liriko --quit" while nothing runs: nothing to do (a running copy has handled it by now)
+            if std::env::args().skip(1).any(|a| option_action(&a) == Some("quit")) {
+                std::process::exit(0);
+            }
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("cache"))?;
             log::init(&data_dir, &app.package_info().version.to_string());
+            #[cfg(target_os = "linux")]
+            log::write("LINUX", &linux::describe());
             jadict::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
@@ -663,9 +735,18 @@ fn main() {
                     None => {}
                 }
                 let _ = win.set_always_on_top(settings.always_on_top);
+                #[cfg(target_os = "linux")]
+                let _ = win.show();
             }
 
-            tray::build(&handle, sh.clone())?;
+            let tray = tray::build(&handle, sh.clone());
+            #[cfg(target_os = "linux")]
+            if let Err(e) = &tray {
+                // not every Linux desktop has a tray; Settings opens by starting Liriko again
+                log::write("TRAY", &format!("no tray icon: {e}"));
+            }
+            #[cfg(not(target_os = "linux"))]
+            tray?;
             refresh_tray(&handle, &sh);
 
             // Global hotkeys (editable in Settings → Shortcuts)
@@ -763,6 +844,21 @@ fn main() {
             tap_sync,
             lock_window
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Liriko");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_cover_every_shortcut() {
+        for action in state::default_hotkeys().keys() {
+            assert_eq!(option_action(&format!("--{}", action.replace('_', "-"))), Some(action.as_str()));
+        }
+        assert_eq!(option_action("--settings"), Some("settings"));
+        assert_eq!(option_action("--autostart"), None);
+        assert_eq!(option_action("toggle"), None);
+    }
 }

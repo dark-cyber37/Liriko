@@ -1,6 +1,7 @@
 // Shared lyric renderer: used by the overlay (app.js) and the settings preview.
 // lyr = { synced: bool, lines: [{ t, text, roman, trans, words: [{t, text}] | null }] }
 (function () {
+  document.documentElement?.classList.toggle("linux", navigator.userAgent.includes("Linux")); // see lyrics.css
   const LEAD = 0.25;      // show a line slightly early
   const GAP_DOTS = 5;     // seconds of silence before a line that earns countdown dots
 
