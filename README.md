@@ -25,7 +25,7 @@
 </p>
 
 > [!TIP]
-> **0.3.1 is out** (crash-safe settings, sharper light-mode contrast) and **0.4.0-beta.2** is live to test (in-app updates, opt-in online sources, smarter remix & collab matching).
+> **0.3.1 is out** (crash-safe settings, sharper light-mode contrast) and **0.4.0-beta.3** is live to test (first Linux version, in-app updates, opt-in online sources, smarter remix & collab matching).
 > [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Try 0.4 beta](https://github.com/dark-cyber37/Liriko/releases)
 
 <p align="center">
