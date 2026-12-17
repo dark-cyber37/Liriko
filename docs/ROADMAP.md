@@ -8,7 +8,7 @@
 **0.2.0** (stable): floating synced lyrics on Windows, karaoke stage + word fill, mini player,
 romanization/translation with Latin-first and an offline fallback, lyrics search, saved looks,
 editable shortcuts, tap sync, release channels.
-**0.3.0 / 0.3.1** (stable): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
+**0.3.0 / 0.3.1 / 0.3.2** (stable; 0.3.2 added Linux): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
 tests in CI, local crash report, and crash-safe settings.
 **0.4.0** *(in beta — `0.4.0-beta.3` out)*: opt-in unofficial sources (Musixmatch & Google Translate), auto-update, simpler tray menu,
@@ -234,7 +234,7 @@ The code already supports macOS (Spotify and Music). Missing: reliable builds an
 - Build: GitHub's Mac runners, or a Mac using `build-mac.sh`.
 - Sign and notarize: Apple Developer account (99 USD/year), so users don't need right-click → Open.
 
-### Linux version · M · built in 0.4, needs testers
+### Linux version · M · released in 0.3.2, needs testers
 - Done: MPRIS now playing, overlay on X11 and XWayland, tray, autostart, AppImage + .deb, in-app updates. See `guide/linux.md`.
 - Later: global shortcuts through the Wayland portal (GlobalShortcuts), layer-shell overlay for KDE/Sway, smart contrast, ARM and Flatpak builds.
 

@@ -25,7 +25,7 @@
 </p>
 
 > [!TIP]
-> **0.3.1 is out** (crash-safe settings, sharper light-mode contrast) and **0.4.0-beta.3** is live to test (first Linux version, in-app updates, opt-in online sources, smarter remix & collab matching).
+> **0.3.2 is out** (now on Linux too) and **0.4.0-beta.3** is live to test (in-app updates, opt-in online sources, smarter remix & collab matching).
 > [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Try 0.4 beta](https://github.com/dark-cyber37/Liriko/releases)
 
 <p align="center">
@@ -71,7 +71,7 @@
 
 1. **Download & run** `Liriko_x.y.z_x64-setup.exe` from **[the latest release](../../releases/latest)**.
    *(New & unsigned app: if Windows SmartScreen appears, click **More info → Run anyway**.)*
-   **Linux** (new in 0.4): get the `.AppImage` or `.deb` and see [Install on Linux](guide/linux.md).
+   **Linux** (new in 0.3.2): get the `.AppImage` or `.deb` and see [Install on Linux](guide/linux.md).
 2. **Play a song** in Spotify, Apple Music, YouTube Music, or any player that shows in your system's media controls.
 3. **Enjoy.** Liriko lives in your system tray — **click** the icon to hide/show lyrics, **double-click** for Settings.
 

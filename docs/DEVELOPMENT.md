@@ -34,7 +34,7 @@ Markdown pages in `guide/` (kept on `main` by promote), written for the version 
 | 5 | Window & more (monitors, fullscreen, updates, Discord, battery) + Troubleshooting | M | |
 | 6 | Screenshots on each page | S | |
 
-### Done: Linux version (0.4)
+### Done: Linux version (0.3.2 and 0.4)
 MPRIS now playing, X11 overlay (XWayland on Wayland), tray over D-Bus, command-line actions for Wayland shortcuts, AppImage + .deb with in-app updates. Left: try it on real GNOME, KDE and NVIDIA machines.
 
 ### Done: Simpler tray menu (0.4)
