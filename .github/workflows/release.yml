@@ -2,10 +2,10 @@ name: Release
 
 # Three channels:
 #   stable    tag vX.Y.Z on main            -> normal release, marked "Latest"
-# Windows only for now. To bring macOS back, add the macos-latest entry to the build matrix
-# (see docs/DEVELOPMENT.md) and set PLATFORMS to "windows,macos".
 #   beta      tag vX.Y.Z-beta.N on dev      -> pre-release
 #   dev       every push to dev             -> rolling pre-release "dev-latest"
+# Builds Windows and Linux. To bring macOS back, add the macos-latest entry to the build matrix
+# (see docs/DEVELOPMENT.md) and add "macos" to PLATFORMS.
 on:
   push:
     branches: [dev]
@@ -28,6 +28,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       title: ${{ steps.v.outputs.title }}
       label: ${{ steps.v.outputs.label }}
+      feed_version: ${{ steps.v.outputs.feed_version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -61,6 +62,7 @@ jobs:
           {
             echo "channel=$channel"; echo "version=$version"; echo "tag=$tag"
             echo "title=$title";     echo "label=$label"
+            echo "feed_version=$(python3 .github/scripts/update-feed.py --version "$channel" "$version" "$label")"
           } >> "$GITHUB_OUTPUT"
 
   build:
@@ -72,15 +74,34 @@ jobs:
           - os: windows-latest
             rust-targets: ""
             args: "--bundles nsis"
-            files: src-tauri/target/release/bundle/nsis/*.exe
+            files: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/nsis/*.exe.sig
+          # the oldest supported Ubuntu: what is built here also runs on newer distributions
+          - os: ubuntu-22.04
+            rust-targets: ""
+            args: "--bundles appimage,deb"
+            files: |
+              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/appimage/*.AppImage.sig
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/deb/*.deb.sig
     runs-on: ${{ matrix.os }}
     env:
       # shown in Settings so you know which build is running
       LIRIKO_CHANNEL: ${{ needs.info.outputs.channel }}
       LIRIKO_BUILD: ${{ github.run_number }}
       LIRIKO_TAG: ${{ needs.info.outputs.tag }}
+      APPIMAGE_EXTRACT_AND_RUN: 1  # the AppImage tools run without FUSE
     steps:
       - uses: actions/checkout@v6
+
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf xdg-utils file
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -117,12 +138,27 @@ jobs:
           fi
           npx --yes @tauri-apps/cli@^2 build ${{ matrix.args }} "${extra[@]}"
 
+      # The build signs for the plain X.Y.Z, but the beta and dev feeds announce "X.Y.Z-beta.N" /
+      # "X.Y.Z-dev.N", and the app refuses an update whose signature names another version.
+      - name: Sign for the version in the update feed
+        if: needs.info.outputs.channel != 'stable'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || exit 0
+          v="${{ needs.info.outputs.feed_version }}"
+          echo "Signing for $v"
+          shopt -s nullglob
+          for sig in src-tauri/target/release/bundle/*/*.sig; do
+            npx --yes @tauri-apps/cli@^2 signer sign --app-version "$v" "${sig%.sig}" > /dev/null
+          done
+
       - uses: actions/upload-artifact@v7
         with:
           name: liriko-${{ matrix.os }}
-          path: |
-            ${{ matrix.files }}
-            ${{ matrix.files }}.sig
+          path: ${{ matrix.files }}
           if-no-files-found: warn
 
   publish:
@@ -146,20 +182,21 @@ jobs:
         shell: bash
         run: |
           cd dist
+          find . -mindepth 2 -type f -exec mv -t . {} +   # Linux files arrive in appimage/ and deb/
           v="${{ needs.info.outputs.version }}"; label="${{ needs.info.outputs.label }}"
           shopt -s nullglob
           for f in Liriko_*; do
             # stable: label == version, nothing to rename (mv onto itself fails)
             if [[ "$label" != "$v" && "$f" == *"_${v}_"* ]]; then mv "$f" "${f/_${v}_/_${label}_}"; fi
           done
-          files=(*.exe *.dmg)
+          files=(*.exe *.AppImage *.deb *.dmg)
           if (( ${#files[@]} == 0 )); then echo "::error::No installer was built."; exit 1; fi
           ls -l
 
       - name: Write release notes
         shell: bash
         run: |
-          DIST=dist PLATFORMS=windows bash .github/scripts/release-notes.sh "${{ needs.info.outputs.channel }}" \
+          DIST=dist PLATFORMS=windows,linux bash .github/scripts/release-notes.sh "${{ needs.info.outputs.channel }}" \
             "${{ needs.info.outputs.tag }}" "${{ needs.info.outputs.label }}" > notes.md
           cat notes.md
 
@@ -188,6 +225,10 @@ jobs:
           files: |
             dist/*.exe
             dist/*.exe.sig
+            dist/*.AppImage
+            dist/*.AppImage.sig
+            dist/*.deb
+            dist/*.deb.sig
             dist/*.dmg
 
       # Update feed for in-app updates: assets of the pre-release "update-feed" (never "Latest").
