@@ -20,6 +20,8 @@ esac
 
 win="Liriko_${label}_x64-setup.exe"
 mac="Liriko_${label}_universal.dmg"
+appimage="Liriko_${label}_amd64.AppImage"
+deb="Liriko_${label}_amd64.deb"
 dl="https://github.com/$repo/releases/download/$tag"
 
 case $channel in
@@ -49,7 +51,7 @@ if [[ "$channel" != dev ]]; then
   fi
 fi
 
-# Platforms we ship (PLATFORMS="windows" or "windows,macos"), and which installers
+# Platforms we ship (PLATFORMS="windows", "windows,linux", ...), and which installers
 # actually made it (DIST = folder with the built files; unset = assume all)
 PLATFORMS="${PLATFORMS:-windows}"
 ships() { [[ ",$PLATFORMS," == *",$1,"* ]]; }
@@ -61,6 +63,10 @@ echo "| System | File |"
 echo "|---|---|"
 if ships windows; then
   if has "$win"; then echo "| Windows 10 / 11 (64-bit) | [\`$win\`]($dl/$win) |"; else missing+=("Windows"); fi
+fi
+if ships linux; then
+  if has "$appimage"; then echo "| Linux, most distributions (64-bit) | [\`$appimage\`]($dl/$appimage) |"; else missing+=("Linux AppImage"); fi
+  if has "$deb"; then echo "| Ubuntu 22.04+, Debian 12+, Mint 21+ | [\`$deb\`]($dl/$deb) |"; else missing+=("Linux .deb"); fi
 fi
 if ships macos; then
   if has "$mac"; then echo "| macOS 11+ (Apple Silicon and Intel) | [\`$mac\`]($dl/$mac) |"; else missing+=("macOS"); fi
@@ -75,6 +81,10 @@ echo "## First start"
 echo
 if ships windows; then
   echo "- **Windows:** run the installer. If SmartScreen warns, choose *More info → Run anyway* (Liriko isn't code-signed yet). Liriko starts in the tray, next to the clock."
+fi
+if ships linux; then
+  echo "- **Linux, .deb:** \`sudo apt install ./$deb\`, then start Liriko from the app menu."
+  echo "- **Linux, AppImage:** \`chmod +x $appimage\`, then run it. No tray icon (GNOME without the AppIndicator extension)? Start Liriko again to open Settings. On Wayland, shortcuts are set in your system's keyboard settings; Settings → Shortcuts lists the commands."
 fi
 if ships macos; then
   echo "- **macOS:** open the \`.dmg\` and drag Liriko to Applications. The first time, right-click Liriko and choose *Open* (it isn't notarized yet). Liriko lives in the menu bar. When macOS asks whether Liriko may control Spotify or Music, choose *OK*; that's how it sees what's playing."
