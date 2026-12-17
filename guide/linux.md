@@ -65,6 +65,7 @@ With the AppImage, use its full path instead of `liriko`. Settings → **Shortcu
 ## Problems
 
 - **Empty or black window:** start it with `WEBKIT_DISABLE_DMABUF_RENDERER=1 liriko`. Liriko already does this with NVIDIA's own driver.
+- **The AppImage says `libGLESv2.so.2` is missing** (minimal Fedora or Arch installs): install `libglvnd-gles` (Fedora) or `libglvnd` (Arch).
 - **Japanese, Korean or Chinese shows as boxes:** install the Noto CJK fonts (`fonts-noto-cjk`, `google-noto-sans-cjk-fonts` or `noto-fonts-cjk`).
 - **No lyrics at all:** see [Troubleshooting](troubleshooting.md). Reports from Settings → Window → **Copy report** say which desktop you use, which helps a lot.
 
