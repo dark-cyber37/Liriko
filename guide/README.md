@@ -1,5 +1,7 @@
 # Liriko user guide
 
+*[Bahasa Indonesia](id/README.md)*
+
 How to use Liriko, the floating synced-lyrics app for Windows and Linux. Pages follow the version on this branch.
 
 **New here?** Start with **[Getting started](getting-started.md)**: install, first run, and the few things worth knowing.
@@ -10,11 +12,11 @@ How to use Liriko, the floating synced-lyrics app for Windows and Linux. Pages f
 |---|---|
 | [Getting started](getting-started.md) | Install, first start, placing the lyrics, the tray icon, uninstalling |
 | [Using Liriko](using-liriko.md) | The tray icon and menu, the toolbar on the lyrics, moving and resizing, every shortcut, Settings |
-| Look & Theme *(coming)* | Layouts, fonts, colors, backgrounds and borders, saved and shared looks |
-| Lyrics & languages *(coming)* | Where lyrics come from, wrong lyrics, timing, romaji, the Japanese dictionary, translation |
-| Window & more *(coming)* | Monitors, fullscreen apps, updates, Discord status, battery saver |
+| [Look & Theme](look-and-theme.md) | Layouts, fonts, colors, backgrounds and borders, saved and shared looks |
+| [Lyrics & languages](lyrics-and-languages.md) | Where lyrics come from, wrong lyrics, timing, romaji, the Japanese dictionary, translation |
+| [Window & more](window-and-more.md) | Monitors, fullscreen apps, updates, Discord status, battery saver |
 | [Liriko on Linux](linux.md) | Install, tray, shortcuts on Wayland, what differs from Windows |
-| Troubleshooting *(coming)* | No lyrics, wrong romaji, SmartScreen, sending a bug report |
+| [Troubleshooting](troubleshooting.md) | No lyrics, wrong romaji, SmartScreen, sending a bug report |
 
 ## Quick answers
 

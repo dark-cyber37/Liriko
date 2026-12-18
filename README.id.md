@@ -18,7 +18,7 @@ Ikut bernyanyi, ikut membaca, dan pahami lagu dalam bahasa apa pun.</p>
 <p align="center"><a href="README.md">English</a> · <b>Bahasa Indonesia</b></p>
 
 > [!TIP]
-> **Liriko 0.3.2 kini bisa dipakai di Linux**, dalam bentuk AppImage dan `.deb`. [Cara pasang di Linux →](guide/linux.md) (dalam bahasa Inggris)
+> **Liriko 0.3.2 kini bisa dipakai di Linux**, dalam bentuk AppImage dan `.deb`. [Cara pasang di Linux →](guide/id/linux.md)
 > [Unduh](https://github.com/dark-cyber37/Liriko/releases/latest) · [Laporkan bug](https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml) (Settings → Window → **Copy report** sangat membantu)
 
 <p align="center"><img alt="Lirik Jepang yang terisi kata per kata, dengan romaji dan terjemahan bahasa Inggris di bawahnya" src="assets/screenshots/hero.png"></p>
@@ -41,17 +41,17 @@ Ikut bernyanyi, ikut membaca, dan pahami lagu dalam bahasa apa pun.</p>
 
 1. Unduh `Liriko_x.y.z_x64-setup.exe` dari **[rilis terbaru](../../releases/latest)**, lalu jalankan.
    Kalau Windows SmartScreen muncul, pilih *More info → Run anyway*.
-   Di **Linux**, ambil file `.deb` atau `.AppImage`, lalu ikuti panduan [Liriko di Linux](guide/linux.md).
+   Di **Linux**, ambil file `.deb` atau `.AppImage`, lalu ikuti panduan [Liriko di Linux](guide/id/linux.md).
 2. Putar lagu di Spotify, Apple Music, YouTube Music, atau aplikasi apa pun yang muncul di kontrol media sistem kamu.
 3. Liriknya langsung muncul. **Klik ikon Liriko di system tray** untuk menyembunyikan atau menampilkan lirik, dan **klik dua kali** untuk membuka Settings (Pengaturan).
 
-**Pelajari lebih lanjut di [panduan pengguna](guide/README.md)**: cara menempatkan lirik, tema, romaji, memperbaiki timing, dan mengatasi masalah.
+**Pelajari lebih lanjut di [panduan pengguna](guide/id/README.md)**: cara menempatkan lirik, tema, romaji, memperbaiki timing, dan mengatasi masalah.
 
 ## Kontrol
 
 - **Ikon tray:** klik untuk menyembunyikan atau menampilkan lirik, klik dua kali untuk membuka Settings, klik kanan untuk membuka menu.
 - **Tahan Ctrl sambil mengarahkan kursor ke lirik:** muncul toolbar untuk timing, ukuran teks, pilihan lirik berikutnya, dan tata letak.
-- **Pintasan keyboard** berfungsi di mana saja, bahkan saat main game: **Ctrl+Alt+L** menyembunyikan lirik, **Ctrl+Alt+N** mencoba pilihan lirik berikutnya. [Semua pintasan →](guide/using-liriko.md#shortcuts) Di Wayland, [atur pintasannya lewat pengaturan sistem kamu](guide/linux.md#shortcuts-on-wayland).
+- **Pintasan keyboard** berfungsi di mana saja, bahkan saat main game: **Ctrl+Alt+L** menyembunyikan lirik, **Ctrl+Alt+N** mencoba pilihan lirik berikutnya. [Semua pintasan →](guide/id/using-liriko.md#shortcuts) Di Wayland, [atur pintasannya lewat pengaturan sistem kamu](guide/id/linux.md#shortcuts-on-wayland).
 
 ## Privasi
 
