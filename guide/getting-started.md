@@ -1,5 +1,7 @@
 # Getting started
 
+*[Bahasa Indonesia](id/getting-started.md)*
+
 [← User guide](README.md)
 
 ## 1. Install

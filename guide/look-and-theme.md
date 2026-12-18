@@ -1,5 +1,7 @@
 # Look & Theme
 
+*[Bahasa Indonesia](id/look-and-theme.md)*
+
 [← User guide](README.md)
 
 Everything about how the lyrics look lives in Settings under **Look** and **Theme**. Your changes apply right away and show in the live preview on the right.

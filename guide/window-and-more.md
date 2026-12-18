@@ -1,5 +1,7 @@
 # Window & more
 
+*[Bahasa Indonesia](id/window-and-more.md)*
+
 [← User guide](README.md)
 
 Settings → **Window** controls where the lyrics sit, when they stay out of your way, updates, Discord status, and battery saver.

@@ -1,5 +1,7 @@
 # Liriko on Linux
 
+*[Bahasa Indonesia](id/linux.md)*
+
 [← User guide](README.md)
 
 Liriko runs on 64-bit (x86_64) desktops with glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Linux Mint 21+, Fedora, Arch and others from 2022 on.

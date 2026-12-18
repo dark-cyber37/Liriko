@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Unduh</b></a> ·
-  <a href="guide/README.md"><b>Panduan Pengguna</b></a> (dalam bahasa Inggris) ·
+  <a href="guide/id/README.md"><b>Panduan Pengguna</b></a> ·
   <a href="../../blob/dev/docs/ROADMAP.md"><b>Roadmap</b></a> ·
   <a href="https://github.com/dark-cyber37/Liriko/issues/new?template=bug_report.yml"><b>Laporkan Bug</b></a>
 </p>
@@ -72,11 +72,11 @@
 
 1. **Unduh & jalankan** `Liriko_x.y.z_x64-setup.exe` dari **[rilis terbaru](../../releases/latest)**.
    *(Aplikasi ini masih baru & belum punya tanda tangan digital: kalau Windows SmartScreen muncul, klik **More info → Run anyway**.)*
-   **Linux** (baru di 0.3.2): ambil file `.AppImage` atau `.deb`, lalu baca [Cara pasang di Linux](guide/linux.md).
+   **Linux** (baru di 0.3.2): ambil file `.AppImage` atau `.deb`, lalu baca [Cara pasang di Linux](guide/id/linux.md).
 2. **Putar lagu** di Spotify, Apple Music, YouTube Music, atau pemutar apa pun yang muncul di kontrol media sistem kamu.
 3. **Nikmati.** Liriko berjalan di system tray — **klik** ikonnya untuk menampilkan/menyembunyikan lirik, **klik dua kali** untuk membuka Settings (Pengaturan).
 
-Baca **[Panduan Pengguna](guide/README.md)** untuk info tentang tata letak, tema, romaji, timing, dan cara mengatasi masalah.
+Baca **[Panduan Pengguna](guide/id/README.md)** untuk info tentang tata letak, tema, romaji, timing, dan cara mengatasi masalah.
 
 ## Kontrol cepat
 
@@ -89,7 +89,7 @@ Baca **[Panduan Pengguna](guide/README.md)** untuk info tentang tata letak, tema
 | **Pindahkan & ubah ukuran** | `Ctrl+Alt+U` (buka kunci, geser, lalu klik **Lock**) |
 | **Buka Settings** | Klik dua kali ikon tray |
 
-Lihat [semua pintasan →](guide/using-liriko.md#shortcuts)
+Lihat [semua pintasan →](guide/id/using-liriko.md#shortcuts)
 
 <details>
 <summary><b>Privasi &amp; data apa saja yang keluar dari PC kamu</b></summary>

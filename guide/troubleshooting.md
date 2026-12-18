@@ -1,5 +1,7 @@
 # Troubleshooting
 
+*[Bahasa Indonesia](id/troubleshooting.md)*
+
 [← User guide](README.md) · On Linux, also see [Liriko on Linux](linux.md)
 
 ## No lyrics appear

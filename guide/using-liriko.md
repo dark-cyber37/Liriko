@@ -1,5 +1,7 @@
 # Using Liriko
 
+*[Bahasa Indonesia](id/using-liriko.md)*
+
 [← User guide](README.md)
 
 Liriko has three places to control it: the **tray icon**, the **toolbar on the lyrics**, and **shortcuts**. **Settings** has everything else.

@@ -1,5 +1,7 @@
 # Lyrics & languages
 
+*[Bahasa Indonesia](id/lyrics-and-languages.md)*
+
 [← User guide](README.md)
 
 Everything about finding lyrics, fixing timing, romanization, and translation is in Settings → **Lyrics**.

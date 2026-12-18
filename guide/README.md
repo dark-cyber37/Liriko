@@ -1,5 +1,7 @@
 # Liriko user guide
 
+*[Bahasa Indonesia](id/README.md)*
+
 How to use Liriko, the floating synced-lyrics app for Windows and Linux. Pages follow the version on this branch.
 
 **New here?** Start with **[Getting started](getting-started.md)**: install, first run, and the few things worth knowing.
