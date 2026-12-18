@@ -14,6 +14,7 @@ Sing along, read along, and understand songs in any language.</p>
   <img alt="Linux: AppImage and deb" src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb-e0a030">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/dark-cyber37/Liriko?color=8a8f98"></a>
 </p>
+<p align="center"><b>English</b> · <a href="README.id.md">Bahasa Indonesia</a></p>
 
 > [!TIP]
 > **Liriko 0.3.2 runs on Linux**, as an AppImage and a `.deb`. [Install on Linux →](guide/linux.md)
