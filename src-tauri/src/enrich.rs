@@ -146,7 +146,7 @@ async fn google_roman_line(http: &reqwest::Client, line: &str) -> Single {
     }
 }
 
-async fn pause(ms: u64) {
+pub async fn pause(ms: u64) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms))).await;
 }
 
@@ -363,5 +363,19 @@ mod tests {
         let m: Memo = serde_json::from_str(old).expect("0.3 memo");
         assert!(!m.offline);
         assert_eq!(m.at_ms, 5);
+    }
+
+    #[test]
+    fn run_marks_offline_and_clears_it_again() {
+        // a proxy port nobody listens on = no network, for this client only
+        let dead = reqwest::Proxy::all("http://127.0.0.1:1").unwrap();
+        let http = reqwest::Client::builder().proxy(dead).build().unwrap();
+        let texts = vec!["तुम ही देखो ना".to_string()];
+        let failed = tauri::async_runtime::block_on(run(&http, &texts, true, None));
+        assert!(failed.offline && !failed.trans_ok);
+
+        let prior = Memo { trans_ok: true, ..failed };
+        let next = tauri::async_runtime::block_on(run(&http, &texts, false, Some(&prior)));
+        assert!(!next.offline, "nothing failed this time: the old flag must not stick");
     }
 }

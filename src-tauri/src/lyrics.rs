@@ -3,6 +3,7 @@
 use crate::state::{Candidate, Line, LyricsPayload, Shared, Track, Word};
 use crate::util;
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 
@@ -453,13 +454,29 @@ fn retry_blocked(m: &crate::enrich::Memo, need_roman: bool, now: i64) -> bool {
     m.complete(need_roman) || (!m.offline && now - m.at_ms < 5 * 60 * 1000)
 }
 
+/// Seconds to wait before retry number `n` (from 0) after failing offline.
+fn retry_wait_secs(n: usize) -> u64 {
+    // LEARN(human): quick tries first, for a short Wi-Fi drop; then one every 2 minutes,
+    // so a long time offline costs almost nothing.
+    [15, 30, 60].get(n).copied().unwrap_or(120)
+}
+
+fn wants_enrichment(s: &crate::state::Settings) -> bool {
+    s.romanize || s.translate || s.latin_first
+}
+
+/// Counts `apply_candidate` calls. Each call takes the next number, and only the newest
+/// one may keep retrying: this is what stops two retry loops running side by side.
+static APPLY_TURN: AtomicU64 = AtomicU64::new(0);
+
 pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, idx: usize) {
-    let picked = {
+    let (picked, turn) = {
         let g = sh.candidates.lock().unwrap();
         if g.track_id != track_id {
             return;
         }
-        g.list.get(idx).cloned().map(|c| (c, g.list.len()))
+        let turn = APPLY_TURN.fetch_add(1, Ordering::SeqCst) + 1;
+        (g.list.get(idx).cloned().map(|c| (c, g.list.len())), turn)
     };
     let Some((cand, count)) = picked else {
         emit_lyrics(
@@ -485,25 +502,20 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     };
     emit_lyrics(&app, &sh, payload.clone());
 
-    let settings = sh.settings.lock().unwrap().clone();
-    if payload.lines.is_empty() || !(settings.romanize || settings.translate || settings.latin_first) {
+    let mut settings = sh.settings.lock().unwrap().clone();
+    if payload.lines.is_empty() || !wants_enrichment(&settings) {
         return;
     }
     let need_roman = settings.romanize || settings.latin_first;
     let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
     let key = sh.current_track().filter(|t| t.id == track_id).map(|t| t.key);
     let memo_path = key.as_ref().map(|k| sh.data_dir.join("cache").join(format!("{k}.enrich.json")));
-    let mut memos: Vec<crate::enrich::Memo> = memo_path
-        .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
     let sig = crate::enrich::signature(&texts);
-    let prior = memos.iter().find(|m| m.sig == sig).cloned();
+    let mut prior = memo_path.as_deref().and_then(|p| read_memos(p).into_iter().find(|m| m.sig == sig));
 
     // Saved result first: shows instantly, no network.
     if let Some(m) = &prior {
-        if !show_memo(&app, &sh, &track_id, idx, &mut payload, m, &settings) {
+        if !show_memo(&app, &sh, &mut payload, m, &settings) {
             return;
         }
     }
@@ -522,7 +534,7 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
                 shown.lang = m.lang.clone().or(shown.lang);
             }
             if shown.roman.iter().any(|r| r.is_some()) {
-                show_memo(&app, &sh, &track_id, idx, &mut payload, &shown, &settings);
+                show_memo(&app, &sh, &mut payload, &shown, &settings);
             }
         }
         return;
@@ -536,22 +548,82 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
 
     if prior.is_none() && need_roman {
         let quick = crate::enrich::offline(&texts);
-        if quick.roman.iter().any(|r| r.is_some()) && !show_memo(&app, &sh, &track_id, idx, &mut payload, &quick, &settings) {
+        if quick.roman.iter().any(|r| r.is_some()) && !show_memo(&app, &sh, &mut payload, &quick, &settings) {
             return;
         }
     }
-    let memo = crate::enrich::run(&sh.http, &texts, need_roman, prior.as_ref()).await;
-    if let Some(p) = &memo_path {
-        memos.retain(|m| m.sig != sig);
-        memos.insert(0, memo.clone());
-        memos.truncate(4);
-        if let Ok(s) = serde_json::to_string(&memos) {
-            if let Err(e) = util::write_atomic(p, s.as_bytes()) {
-                crate::log::write("CACHE", &format!("save failed: {e}"));
-            }
+    // First try, then again on a timer for as long as we are offline and still wanted.
+    for n in 0.. {
+        let memo = fetch_and_show(&app, &sh, turn, &mut payload, memo_path.as_deref(), prior.as_ref(), &settings).await;
+        if !memo.offline || memo.complete(settings.romanize || settings.latin_first) {
+            return; // got it, or Google refused: the 5-minute wait applies
+        }
+        crate::enrich::pause(retry_wait_secs(n) * 1000).await;
+        if APPLY_TURN.load(Ordering::SeqCst) != turn
+            || sh.current_track_id().as_deref() != Some(track_id.as_str())
+            || !same_on_screen(&sh.lyrics.lock().unwrap(), &payload)
+        {
+            return; // another song, match or set of lines, or a newer call took over
+        }
+        settings = sh.settings.lock().unwrap().clone();
+        if !settings.google || !wants_enrichment(&settings) {
+            return;
+        }
+        prior = Some(memo);
+    }
+}
+
+fn read_memos(path: &std::path::Path) -> Vec<crate::enrich::Memo> {
+    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+/// Save a memo first in the song's file, next to those of its other matches.
+fn save_memo(path: &std::path::Path, memo: &crate::enrich::Memo) {
+    let mut memos = read_memos(path); // read again: another call may have saved meanwhile
+    if memos.iter().any(|m| m.sig == memo.sig && m.trans_ok && !memo.trans_ok) {
+        return; // that call got the translation: keep it
+    }
+    memos.retain(|m| m.sig != memo.sig);
+    memos.insert(0, memo.clone());
+    memos.truncate(4);
+    if let Ok(s) = serde_json::to_string(&memos) {
+        if let Err(e) = util::write_atomic(path, s.as_bytes()) {
+            crate::log::write("CACHE", &format!("save failed: {e}"));
         }
     }
-    show_memo(&app, &sh, &track_id, idx, &mut payload, &memo, &settings);
+}
+
+/// Ask Google for what `prior` lacks, save the result, and show it if it brought news.
+async fn fetch_and_show(
+    app: &AppHandle,
+    sh: &Shared,
+    turn: u64,
+    payload: &mut LyricsPayload,
+    memo_path: Option<&std::path::Path>,
+    prior: Option<&crate::enrich::Memo>,
+    s: &crate::state::Settings,
+) -> crate::enrich::Memo {
+    let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
+    let memo = crate::enrich::run(&sh.http, &texts, s.romanize || s.latin_first, prior).await;
+    if let Some(p) = memo_path {
+        save_memo(p, &memo);
+    }
+    // `prior` is on screen already: don't redraw the same lines after every failed retry
+    let news = prior.is_none_or(|p| p.lang != memo.lang || p.roman != memo.roman || p.trans != memo.trans);
+    // a newer call shows its own result, with newer settings
+    if news && APPLY_TURN.load(Ordering::SeqCst) == turn {
+        show_memo(app, sh, payload, &memo, s);
+    }
+    memo
+}
+
+/// Same song, same match, and still the same lines (a background refresh can swap in
+/// new lyrics at the same index while an enrichment is running).
+fn same_on_screen(cur: &LyricsPayload, p: &LyricsPayload) -> bool {
+    cur.track_id == p.track_id
+        && cur.candidate_index == p.candidate_index
+        && cur.lines.len() == p.lines.len()
+        && cur.lines.iter().zip(&p.lines).all(|(a, b)| a.text == b.text)
 }
 
 /// Put a memo's romanization/translation on the lines and show them, if this match is
@@ -559,18 +631,13 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
 fn show_memo(
     app: &AppHandle,
     sh: &Shared,
-    track_id: &str,
-    idx: usize,
     payload: &mut LyricsPayload,
     m: &crate::enrich::Memo,
     s: &crate::state::Settings,
 ) -> bool {
     let offset = {
         let cur = sh.lyrics.lock().unwrap();
-        // same song, same match, and still the same lines (a background refresh can
-        // swap in new lyrics at the same index while this enrichment was running)
-        let same_lines = cur.lines.len() == payload.lines.len() && cur.lines.iter().zip(&payload.lines).all(|(a, b)| a.text == b.text);
-        if cur.track_id != track_id || cur.candidate_index != idx || !same_lines {
+        if !same_on_screen(&cur, payload) {
             return false;
         }
         cur.offset // keep any timing change made while we were fetching
@@ -871,6 +938,38 @@ mod tests {
         assert!(retry_blocked(&failed(1, false), true, now), "refused 1 min ago: wait");
         assert!(!retry_blocked(&failed(6, false), true, now), "refused 6 min ago: try again");
         assert!(!retry_blocked(&failed(1, true), true, now), "offline 1 min ago: try again");
+    }
+
+    #[test]
+    fn retry_waits_grow_then_stay_at_two_minutes() {
+        let waits: Vec<u64> = (0..6).map(retry_wait_secs).collect();
+        assert_eq!(waits, [15, 30, 60, 120, 120, 120]);
+    }
+
+    #[test]
+    fn late_failure_does_not_replace_a_saved_translation() {
+        let p = std::env::temp_dir().join(format!("liriko-memo-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let failed = crate::enrich::Memo { sig: "a".into(), offline: true, ..Default::default() };
+        let done = crate::enrich::Memo { trans_ok: true, offline: false, ..failed.clone() };
+        save_memo(&p, &failed);
+        assert!(!read_memos(&p)[0].trans_ok);
+        save_memo(&p, &done);
+        save_memo(&p, &failed);
+        let saved = read_memos(&p);
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].trans_ok);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn retry_stops_when_match_or_lines_change() {
+        let line = |t: &str| Line { text: t.into(), ..Default::default() };
+        let p = LyricsPayload { track_id: "s".into(), lines: vec![line("a")], ..Default::default() };
+        assert!(same_on_screen(&p.clone(), &p));
+        assert!(!same_on_screen(&LyricsPayload { track_id: "t".into(), ..p.clone() }, &p));
+        assert!(!same_on_screen(&LyricsPayload { candidate_index: 1, ..p.clone() }, &p));
+        assert!(!same_on_screen(&LyricsPayload { lines: vec![line("b")], ..p.clone() }, &p));
     }
 
     #[test]
