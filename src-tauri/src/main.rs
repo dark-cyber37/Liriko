@@ -7,6 +7,7 @@ mod enrich;
 mod hotkeys;
 mod hover;
 mod jadict;
+mod lang;
 #[cfg(target_os = "linux")]
 mod linux;
 mod log;

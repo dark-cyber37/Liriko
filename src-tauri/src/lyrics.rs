@@ -684,10 +684,18 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         }
     }
 
-    // Google off: offline romanization only, nothing leaves the PC. A saved result
-    // (from when Google was on) keeps its lines; offline fills the ones it lacks.
-    if !settings.google {
-        if need_roman {
+    if settings.google && prior.as_ref().is_some_and(|m| m.complete(need_roman)) {
+        return;
+    }
+
+    // Google off, or it has nothing to add: offline romanization only, nothing leaves the
+    // PC. A saved result keeps its lines; offline fills the ones it lacks.
+    let ask = settings.google
+        && crate::enrich::worth_asking(&texts, need_roman, settings.translate, &settings.excluded_langs, prior.as_ref());
+    if !ask {
+        // The language helps the word-by-word timing, as Google's answer would have.
+        let lang = if settings.google { crate::lang::guess(&texts).map(String::from) } else { None };
+        if need_roman || lang.is_some() {
             let mut shown = crate::enrich::offline(&texts);
             if let Some(m) = &prior {
                 for (slot, saved) in shown.roman.iter_mut().zip(&m.roman) {
@@ -695,9 +703,10 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
                         *slot = saved.clone();
                     }
                 }
-                shown.lang = m.lang.clone().or(shown.lang);
+                shown.lang = m.lang.clone();
             }
-            if shown.roman.iter().any(|r| r.is_some()) {
+            shown.lang = shown.lang.or(lang);
+            if shown.lang.is_some() || shown.roman.iter().any(|r| r.is_some()) {
                 show_memo(&app, &sh, &mut payload, &shown, &settings);
             }
         }
@@ -816,8 +825,7 @@ fn show_memo(
     let want_trans = s.translate
         && s.google
         && !lang.is_empty()
-        && lang != "en"
-        && !s.excluded_langs.iter().any(|e| e.eq_ignore_ascii_case(&lang));
+        && crate::enrich::translatable(&lang, &s.excluded_langs);
     let want_roman = s.romanize || s.latin_first;
     for (i, line) in payload.lines.iter_mut().enumerate() {
         line.roman = if want_roman { m.roman.get(i).cloned().flatten() } else { None };

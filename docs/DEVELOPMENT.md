@@ -113,6 +113,7 @@ cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rus
 | `lyrics.rs` | cache, LRCLib, Musixmatch fallback, LRC / enhanced LRC / richsync parsing, offsets, search |
 | `musixmatch.rs` | Musixmatch desktop API |
 | `enrich.rs` | romanization + translation |
+| `lang.rs` | guesses a song's language offline, to skip needless Google requests |
 | `hover.rs` | click-through, hide on hover, Ctrl toolbar, snap after drag, fullscreen check |
 | `screen.rs` | work area, snapping, position presets, fullscreen detection |
 | `contrast.rs` | Windows only: brightness behind the lyrics ("smart contrast") |

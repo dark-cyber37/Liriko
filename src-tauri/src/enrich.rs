@@ -271,6 +271,31 @@ pub fn offline(texts: &[String]) -> Memo {
     }
 }
 
+/// Is a translation from this language ever shown?
+pub fn translatable(lang: &str, excluded: &[String]) -> bool {
+    lang != "en" && !excluded.iter().any(|e| e.eq_ignore_ascii_case(lang))
+}
+
+/// Could Google add anything the user would see? False for songs that need no translation
+/// (English, a language under "Don't translate", or translation off) and whose
+/// romanization is saved already or can be made on this PC.
+pub fn worth_asking(texts: &[String], need_roman: bool, translate: bool, excluded: &[String], prior: Option<&Memo>) -> bool {
+    let lang = prior.and_then(|m| m.lang.as_deref()).or_else(|| crate::lang::guess(texts));
+    // LEARN(human): an unknown language counts as "translate it": one request too many is
+    // better than a translation that never comes.
+    if translate && lang.is_none_or(|l| translatable(l, excluded)) {
+        return true;
+    }
+    let japanese = texts.iter().any(|t| crate::translit::has_kana(t));
+    let saved = |i: usize| prior.is_some_and(|m| m.roman.get(i).is_some_and(|r| r.is_some()));
+    need_roman
+        && texts.iter().enumerate().any(|(i, t)| {
+            crate::translit::needs_roman(t)
+                && !saved(i)
+                && crate::translit::romanize(t.trim(), japanese).is_none_or(|r| crate::translit::needs_roman(&r))
+        })
+}
+
 /// Most lines we look up one by one per song (keeps request count sane).
 const MAX_SINGLE_LOOKUPS: usize = 60;
 
@@ -458,6 +483,27 @@ mod tests {
         assert!(m.roman[0].is_some());
         assert!(m.roman[1].is_none());
         assert!(!m.complete(true));
+    }
+
+    #[test]
+    fn google_is_asked_only_when_it_can_help() {
+        let ask = |lines: &[&str], roman, translate, excluded: &str, prior: Option<&Memo>| {
+            let texts: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+            worth_asking(&texts, roman, translate, &[excluded.to_string()], prior)
+        };
+        let english = ["I know you're waiting", "Under the open sky", "Don't look back", "It's all that we need"];
+        assert!(!ask(&english, true, true, "", None), "English");
+        let (korean, hindi) = (["안녕하세요", "사랑해"], ["तुम ही देखो ना"]);
+        assert!(ask(&korean, true, true, "", None));
+        assert!(!ask(&korean, true, true, "KO", None), "under Don't translate, romanized on this PC");
+        assert!(!ask(&korean, true, false, "", None), "translation off, romanized on this PC");
+        assert!(ask(&hindi, true, false, "", None), "only Google can romanize Hindi today");
+        assert!(!ask(&hindi, false, false, "", None), "nothing wanted");
+        assert!(ask(&["你好", "안녕 तुम"], true, false, "", None), "one line has a part we can't do");
+
+        let saved = Memo { lang: Some("hi".into()), roman: vec![Some("tum hi dekho na".into())], ..Default::default() };
+        assert!(!ask(&hindi, true, true, "hi", Some(&saved)), "language and romanization known from last time");
+        assert!(ask(&hindi, true, true, "", Some(&saved)), "translation still missing");
     }
 
     #[test]
