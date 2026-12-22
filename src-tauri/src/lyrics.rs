@@ -405,7 +405,63 @@ fn same_lyrics(a: &Candidate, b: &Candidate) -> bool {
     a.synced == b.synced && a.plain == b.plain && a.richsync == b.richsync
 }
 
+/// Counts `load` calls. Only the newest one may keep looking, so a song that is left and
+/// reopened never has two retry loops.
+static LOAD_TURN: AtomicU64 = AtomicU64::new(0);
+
+/// Seconds to wait before looking again, for failure number `n` (from 0) of this kind in a row.
+fn lookup_wait_secs(why: Fail, n: usize) -> u64 {
+    match why {
+        Fail::Offline => retry_wait_secs(n),
+        // LEARN(human): an error means LRCLib is up but busy or unwell, and asking more makes
+        // that worse. So 5 minutes first (as for Google), then 10, then every 30.
+        Fail::Refused => [300, 600].get(n).copied().unwrap_or(1800),
+    }
+}
+
+/// The failure to wait for and its number in a row. A new kind of failure starts again at 0:
+/// an hour offline must not turn the first refusal into a 30-minute wait.
+fn count_failure(last: Option<(Fail, usize)>, why: Fail) -> (Fail, usize) {
+    match last {
+        Some((w, n)) if w == why => (why, n + 1),
+        _ => (why, 0),
+    }
+}
+
+/// Is this lookup still needed? Not after a newer `load`, on another song, or once the song
+/// has lyrics (found, or picked with Search yourself).
+fn still_wanted(newest: bool, playing: Option<&str>, on_hand: &crate::state::Candidates, track_id: &str) -> bool {
+    newest && playing == Some(track_id) && (on_hand.track_id != track_id || on_hand.list.is_empty())
+}
+
+fn keep_looking(sh: &Shared, turn: u64, track_id: &str) -> bool {
+    let newest = LOAD_TURN.load(Ordering::SeqCst) == turn;
+    let playing = sh.current_track_id();
+    still_wanted(newest, playing.as_deref(), &sh.candidates.lock().unwrap(), track_id)
+}
+
+/// Wait in short steps, so a loop nobody needs ends soon. False = stop looking.
+async fn wait_while_wanted(sh: &Shared, turn: u64, track_id: &str, secs: u64) -> bool {
+    const STEP: u64 = 15; // every wait above is a multiple of this
+    for _ in 0..secs / STEP {
+        crate::enrich::pause(STEP * 1000).await;
+        if !keep_looking(sh, turn, track_id) {
+            return false;
+        }
+    }
+    true
+}
+
 pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
+    let turn = LOAD_TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    {
+        // Matches left from an earlier play of this song would look like "lyrics found".
+        let mut g = sh.candidates.lock().unwrap();
+        if g.track_id == t.id {
+            g.list.clear();
+            g.index = 0;
+        }
+    }
     emit_lyrics(
         &app,
         &sh,
@@ -433,15 +489,33 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
         }
     }
 
-    let (mut found, failed) = lookup(&sh, &t, karaoke, mxm).await;
-    if found.is_empty() {
+    // Usually one round. Again on a timer only while lookups fail and there is nothing to show.
+    let mut failures: Option<(Fail, usize)> = None;
+    let (mut found, karaoke, mxm) = loop {
+        let (karaoke, mxm) = sh.lookup_switches(); // may have changed during a wait
+        let (found, failed) = lookup(&sh, &t, karaoke, mxm).await;
+        if !found.is_empty() {
+            break (found, karaoke, mxm);
+        }
         if let Some(e) = cached {
             note_empty_refresh(&path, e, failed, mxm, karaoke);
-        } else if set_candidates(&sh, &t.id, Vec::new(), 0) {
-            apply_candidate(app, sh, t.id, 0).await; // shows "no lyrics"
+            return;
         }
-        return;
-    }
+        if !keep_looking(&sh, turn, &t.id) {
+            return;
+        }
+        if failures.is_none() {
+            // Shows "no lyrics". Once is enough: it stays up during the retries.
+            set_candidates(&sh, &t.id, Vec::new(), 0);
+            apply_candidate(app.clone(), sh.clone(), t.id.clone(), 0).await;
+        }
+        let Some(why) = failed else { return }; // a real "not found"
+        let (why, n) = count_failure(failures, why);
+        failures = Some((why, n));
+        if !wait_while_wanted(&sh, turn, &t.id, lookup_wait_secs(why, n)).await {
+            return;
+        }
+    };
     if read_cache(&path).is_some_and(|e| e.picked) {
         return; // the user picked lyrics with Search yourself while we were looking
     }
@@ -1016,6 +1090,38 @@ mod tests {
         assert!(retry_blocked(&failed(1, false), true, now), "refused 1 min ago: wait");
         assert!(!retry_blocked(&failed(6, false), true, now), "refused 6 min ago: try again");
         assert!(!retry_blocked(&failed(1, true), true, now), "offline 1 min ago: try again");
+    }
+
+    #[test]
+    fn a_refusing_server_is_asked_less_than_an_unreachable_one() {
+        let waits = |why| (0..5).map(|n| lookup_wait_secs(why, n)).collect::<Vec<u64>>();
+        assert_eq!(waits(Fail::Offline), [15, 30, 60, 120, 120]);
+        assert_eq!(waits(Fail::Refused), [300, 600, 1800, 1800, 1800]);
+        assert!((0..5).all(|n| lookup_wait_secs(Fail::Refused, n) > lookup_wait_secs(Fail::Offline, 99)));
+        // wait_while_wanted counts in steps of 15 s
+        assert!(waits(Fail::Offline).iter().chain(&waits(Fail::Refused)).all(|s| s % 15 == 0));
+    }
+
+    #[test]
+    fn a_new_kind_of_failure_starts_counting_again() {
+        let first = count_failure(None, Fail::Offline);
+        assert_eq!(first, (Fail::Offline, 0));
+        let second = count_failure(Some(first), Fail::Offline);
+        assert_eq!(second, (Fail::Offline, 1));
+        assert_eq!(count_failure(Some(second), Fail::Refused), (Fail::Refused, 0));
+    }
+
+    #[test]
+    fn looking_stops_when_no_longer_needed() {
+        use crate::state::Candidates;
+        let on_hand = |id: &str, list| Candidates { track_id: id.into(), list, index: 0 };
+        let none = on_hand("s", vec![]);
+        assert!(still_wanted(true, Some("s"), &none, "s"));
+        assert!(still_wanted(true, Some("s"), &on_hand("before", vec![cand(true, false, 200.0)]), "s"), "last song's lyrics");
+        assert!(!still_wanted(true, Some("s"), &on_hand("s", vec![cand(true, false, 200.0)]), "s"), "found or picked");
+        assert!(!still_wanted(true, Some("t"), &none, "s"), "another song");
+        assert!(!still_wanted(true, None, &none, "s"), "nothing playing");
+        assert!(!still_wanted(false, Some("s"), &none, "s"), "song left and reopened: the newer load goes on");
     }
 
     #[test]
