@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::sync::{LazyLock, Mutex};
 
 /// Romanization + translation for one set of lyric lines, saved per song so a replay
 /// needs no network. `*_ok` false = something failed (rate limit, offline): retry later.
@@ -72,17 +73,104 @@ pub fn fail_kind(answered: bool, timed_out: bool) -> Fail {
     }
 }
 
-async fn translate_chunk(http: &reqwest::Client, q: &str) -> Result<(Option<String>, String, String), (Fail, String)> {
-    let v: Value = http
-        .post("https://translate.googleapis.com/translate_a/single")
-        .query(&[("client", "gtx"), ("sl", "auto"), ("tl", "en"), ("dt", "t"), ("dt", "rm")])
-        .form(&[("q", q)])
-        .header("User-Agent", "Mozilla/5.0")
-        .send()
-        .await
-        .map_err(|e| (fail_kind(false, e.is_timeout()), e.to_string()))?
-        .error_for_status()
-        .map_err(|e| (Fail::Refused, e.to_string()))?
+const MIN_MS: i64 = 60 * 1000;
+
+/// How long to leave Google alone after refusal number `n` in a row (from 0).
+fn pause_ms(n: usize) -> i64 {
+    // LEARN(human): short first, because a refusal is sometimes over in minutes; then
+    // longer, because asking again and again gets us nothing but more refusals.
+    [5, 15].get(n).copied().unwrap_or(60) * MIN_MS
+}
+
+/// The wait after a refusal, shared by all songs. Kept in memory only.
+#[derive(Default)]
+struct Pause {
+    until_ms: i64,
+    /// Refusals since the last good answer.
+    refusals: usize,
+}
+
+impl Pause {
+    fn active(&self, now: i64) -> bool {
+        // Never longer than the longest pause, even if the PC clock was set back.
+        now < self.until_ms && self.until_ms - now <= pause_ms(usize::MAX)
+    }
+
+    /// Returns the length of the new pause. None = already pausing (the refused request
+    /// was sent before the pause began), which must not make the wait longer.
+    fn refused(&mut self, now: i64) -> Option<i64> {
+        if self.active(now) {
+            return None;
+        }
+        let ms = pause_ms(self.refusals);
+        self.refusals += 1;
+        self.until_ms = now + ms;
+        Some(ms)
+    }
+
+    fn answered(&mut self, now: i64) {
+        if !self.active(now) {
+            self.refusals = 0;
+        }
+    }
+}
+
+/// Where translations come from, and whether we may ask right now.
+struct Google {
+    url: String,
+    pause: Mutex<Pause>,
+}
+
+static GOOGLE: LazyLock<Google> = LazyLock::new(|| Google::new("https://translate.googleapis.com/translate_a/single"));
+
+/// Google refused a short while ago: no song may ask it now.
+pub fn google_paused() -> bool {
+    GOOGLE.paused()
+}
+
+impl Google {
+    fn new(url: &str) -> Self {
+        Google { url: url.to_string(), pause: Mutex::default() }
+    }
+
+    fn paused(&self) -> bool {
+        self.pause.lock().unwrap().active(crate::util::now_ms())
+    }
+
+    /// Every request to Google goes through here, so none can slip past the pause.
+    async fn ask(&self, http: &reqwest::Client, parts: &[&str], q: &str) -> Result<reqwest::Response, (Fail, String)> {
+        if self.paused() {
+            return Err((Fail::Refused, "not sent, Google refused a short while ago".into()));
+        }
+        let resp = http
+            .post(&self.url)
+            .query(&[("client", "gtx"), ("sl", "auto"), ("tl", "en")])
+            .query(&parts.iter().map(|p| ("dt", *p)).collect::<Vec<_>>())
+            .form(&[("q", q)])
+            .header("User-Agent", "Mozilla/5.0")
+            .send()
+            .await
+            .map_err(|e| (fail_kind(false, e.is_timeout()), e.to_string()))?;
+        let now = crate::util::now_ms();
+        match resp.error_for_status() {
+            Ok(resp) => {
+                self.pause.lock().unwrap().answered(now);
+                Ok(resp)
+            }
+            Err(e) => {
+                if let Some(ms) = self.pause.lock().unwrap().refused(now) {
+                    crate::log::write("GOOGLE", &format!("refused: no requests for {} min", ms / MIN_MS));
+                }
+                Err((Fail::Refused, e.to_string()))
+            }
+        }
+    }
+}
+
+async fn translate_chunk(google: &Google, http: &reqwest::Client, q: &str) -> Result<(Option<String>, String, String), (Fail, String)> {
+    let v: Value = google
+        .ask(http, &["t", "rm"], q)
+        .await?
         .json()
         .await
         .map_err(|e| (fail_kind(true, e.is_timeout()), e.to_string()))?;
@@ -119,18 +207,11 @@ enum Single {
 }
 
 /// Romanization for a single line (used when the batch result can't be split per line).
-async fn google_roman_line(http: &reqwest::Client, line: &str) -> Single {
-    let resp = http
-        .post("https://translate.googleapis.com/translate_a/single")
-        .query(&[("client", "gtx"), ("sl", "auto"), ("tl", "en"), ("dt", "rm")])
-        .form(&[("q", line)])
-        .header("User-Agent", "Mozilla/5.0")
-        .send()
-        .await;
-    let Ok(resp) = resp else { return Single::Blocked(Fail::Offline) };
-    if !resp.status().is_success() {
-        return Single::Blocked(Fail::Refused);
-    }
+async fn google_roman_line(google: &Google, http: &reqwest::Client, line: &str) -> Single {
+    let resp = match google.ask(http, &["rm"], line).await {
+        Ok(resp) => resp,
+        Err((why, _)) => return Single::Blocked(why),
+    };
     let Ok(v) = resp.json::<Value>().await else { return Single::Empty };
     let mut roman = String::new();
     for seg in v[0].as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
@@ -170,6 +251,10 @@ const MAX_SINGLE_LOOKUPS: usize = 60;
 /// Fill in romanization + translation for `texts`, starting from what `prior` already has.
 /// Always returns a memo (possibly partial); never throws away earlier results.
 pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
+    run_with(&GOOGLE, http, texts, need_roman, prior).await
+}
+
+async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
     let n = texts.len();
     let sig = signature(texts);
     let prior = prior.filter(|m| m.sig == sig && m.roman.len() == n && m.trans.len() == n);
@@ -218,7 +303,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
         let mut all_ok = true;
         for chunk in chunks.iter().filter(|c| !c.is_empty()) {
             let q = chunk.join("\n");
-            match translate_chunk(http, &q).await {
+            match translate_chunk(google, http, &q).await {
                 Ok((l, t, r)) => {
                     google_ok = true;
                     if memo.lang.is_none() {
@@ -250,7 +335,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
     if need_roman {
         let song_is_japanese = memo.lang.as_deref() == Some("ja") || uniq.iter().any(|l| crate::translit::has_kana(l));
         let mut singles = 0;
-        let mut blocked = !google_ok;
+        let mut blocked = !google_ok || !fails.is_empty(); // a batch just failed: no single lines either
         let mut all_google = true;
         for line in uniq.iter().filter(|l| crate::translit::needs_roman(l)) {
             if firm(&memo, line) {
@@ -275,7 +360,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                     pause(120).await; // gentle on Google
                 }
                 singles += 1;
-                match google_roman_line(http, line).await {
+                match google_roman_line(google, http, line).await {
                     Single::Got(v) => {
                         r = Some(v);
                         from_google = true;
@@ -302,7 +387,7 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                 map_roman.push((line.clone(), r, from_google));
             }
         }
-        memo.roman_ok = google_ok && all_google && !blocked;
+        memo.roman_ok = google_ok && all_google; // a blocked line has cleared all_google
     }
 
     // One refusal is enough to keep the long wait.
@@ -377,5 +462,87 @@ mod tests {
         let prior = Memo { trans_ok: true, ..failed };
         let next = tauri::async_runtime::block_on(run(&http, &texts, false, Some(&prior)));
         assert!(!next.offline, "nothing failed this time: the old flag must not stick");
+    }
+
+    /// A local server that answers request after request: `replies` in order, then the last
+    /// one again. Returns its address and a counter of the requests it got.
+    fn fake_google(replies: &[(&'static str, &'static str)]) -> (Google, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let google = Google::new(&format!("http://{}/", server.local_addr().unwrap()));
+        let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (seen, replies) = (count.clone(), replies.to_vec());
+        std::thread::spawn(move || {
+            for c in server.incoming() {
+                let mut c = c.unwrap();
+                let n = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let (status, body) = replies[n.min(replies.len() - 1)];
+                let _ = c.read(&mut [0; 16384]);
+                let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (google, count)
+    }
+
+    const NO: (&str, &str) = ("429 Too Many Requests", "");
+
+    fn song(google: &Google, texts: &[&str], prior: Option<&Memo>) -> Memo {
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let texts: Vec<String> = texts.iter().map(|t| t.to_string()).collect();
+        tauri::async_runtime::block_on(run_with(google, &http, &texts, true, prior))
+    }
+
+    #[test]
+    fn one_refusal_stops_the_next_songs_until_the_pause_ends() {
+        let ok = ("200 OK", r#"[[["Come","आओ"],[null,null,null,"aao"]],null,"hi"]"#);
+        let (google, count) = fake_google(&[NO, ok]);
+        let asked = || count.load(std::sync::atomic::Ordering::SeqCst);
+
+        let first = song(&google, &["तुम ही देखो ना"], None);
+        assert!(!first.trans_ok && !first.offline);
+        song(&google, &["चलो"], None);
+        song(&google, &["सुनो"], None);
+        assert_eq!(asked(), 1, "other songs must not ask during the pause");
+
+        google.pause.lock().unwrap().until_ms = 0; // the pause is over
+        let later = song(&google, &["आओ"], None);
+        assert_eq!(asked(), 2);
+        assert_eq!(later.trans[0].as_deref(), Some("Come"));
+        assert_eq!(google.pause.lock().unwrap().refusals, 0, "a good answer starts the count again");
+    }
+
+    #[test]
+    fn a_refused_batch_is_not_followed_by_single_lines() {
+        // the translation is saved already, only the romanization is missing
+        let (google, count) = fake_google(&[NO]);
+        let line = "तुम ही देखो ना";
+        let prior = Memo {
+            sig: signature(&[line.to_string()]),
+            roman: vec![None],
+            trans: vec![Some("Look".into())],
+            trans_ok: true,
+            ..Default::default()
+        };
+        let m = song(&google, &[line], Some(&prior));
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(m.trans_ok && !m.roman_ok);
+        assert_eq!(m.trans[0].as_deref(), Some("Look"), "the saved translation stays");
+    }
+
+    #[test]
+    fn pause_grows_with_each_refusal_and_never_gets_stuck() {
+        let mut p = Pause::default();
+        let mut now = 1_000 * MIN_MS;
+        for want in [5, 15, 60, 60] {
+            assert_eq!(p.refused(now), Some(want * MIN_MS));
+            assert_eq!(p.refused(now + 1), None, "a late refusal doesn't make it longer");
+            p.answered(now + 1);
+            assert!(p.active(now + want * MIN_MS - 1), "a late good answer doesn't end it");
+            now += want * MIN_MS;
+            assert!(!p.active(now));
+        }
+        p.answered(now);
+        assert_eq!(p.refused(now), Some(5 * MIN_MS), "back to the short pause");
+        assert!(!p.active(now - 24 * 60 * MIN_MS), "PC clock set back a day");
     }
 }

@@ -718,6 +718,9 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     }
     // First try, then again on a timer for as long as we are offline and still wanted.
     for n in 0.. {
+        if crate::enrich::google_paused() {
+            return; // refused on this or another song: saved and offline lines stay on screen
+        }
         let memo = fetch_and_show(&app, &sh, turn, &mut payload, memo_path.as_deref(), prior.as_ref(), &settings).await;
         if !memo.offline || memo.complete(settings.romanize || settings.latin_first) {
             return; // got it, or Google refused: the 5-minute wait applies
