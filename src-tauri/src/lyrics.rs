@@ -344,6 +344,16 @@ fn write_cache(path: &std::path::Path, entry: &CacheEntry) {
     }
 }
 
+/// A refresh of a saved song brought nothing. Remember the attempt, so it isn't repeated
+/// on every play (the wait in needs_refresh starts again).
+fn note_empty_refresh(path: &std::path::Path, e: CacheEntry, failed: Option<Fail>, musixmatch: bool, karaoke: bool) {
+    // LEARN(human): a failed lookup never got a real "no", so it isn't an attempt. The old
+    // time stays, and the next play tries again.
+    if failed.is_none() {
+        write_cache(path, &CacheEntry { at_ms: util::now_ms(), musixmatch, karaoke, ..e });
+    }
+}
+
 /// Same recording? The cache key drops "(Live)", "(Extended Mix)" and such, so a
 /// remix shares its file with the original. Their lengths usually tell them apart.
 pub fn same_version(e: &CacheEntry, track_sec: f64) -> bool {
@@ -423,12 +433,10 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
         }
     }
 
-    let (mut found, _failed) = lookup(&sh, &t, karaoke, mxm).await;
+    let (mut found, failed) = lookup(&sh, &t, karaoke, mxm).await;
     if found.is_empty() {
-        // Offline or nothing found. Remember the attempt, so a failed refresh isn't
-        // repeated on every play (the wait in needs_refresh starts again).
         if let Some(e) = cached {
-            write_cache(&path, &CacheEntry { at_ms: util::now_ms(), musixmatch: mxm, karaoke, ..e });
+            note_empty_refresh(&path, e, failed, mxm, karaoke);
         } else if set_candidates(&sh, &t.id, Vec::new(), 0) {
             apply_candidate(app, sh, t.id, 0).await; // shows "no lyrics"
         }
@@ -1052,6 +1060,23 @@ mod tests {
         assert_eq!(e.list.len(), 1);
         assert!(e.musixmatch && !e.picked && e.at_ms > 0);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn failed_refresh_is_not_an_attempt() {
+        let p = std::env::temp_dir().join(format!("liriko-refresh-{}.json", std::process::id()));
+        let old = CacheEntry { at_ms: 5, list: vec![cand(false, false, 200.0)], ..Default::default() };
+        write_cache(&p, &old);
+        for why in [Fail::Offline, Fail::Refused] {
+            note_empty_refresh(&p, old.clone(), Some(why), true, true);
+            let e = read_cache(&p).unwrap();
+            assert!(e.at_ms == 5 && !e.musixmatch && !e.karaoke, "{why:?}: file must stay as it was");
+        }
+        note_empty_refresh(&p, old, None, true, true); // online, nothing found
+        let e = read_cache(&p).unwrap();
+        assert!(e.at_ms > 5 && e.musixmatch && e.karaoke);
+        assert_eq!(e.list.len(), 1, "saved lyrics are kept");
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
