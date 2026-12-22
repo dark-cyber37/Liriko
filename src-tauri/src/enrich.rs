@@ -21,6 +21,9 @@ pub struct Memo {
     pub roman_ok: bool,
     pub trans_ok: bool,
     pub at_ms: i64,
+    /// The last run failed because Google couldn't be reached, not because it refused.
+    #[serde(default)]
+    pub offline: bool,
 }
 
 impl Memo {
@@ -49,7 +52,27 @@ fn is_lyric(s: &str) -> bool {
     !t.is_empty() && t.chars().any(|c| c.is_alphanumeric())
 }
 
-async fn translate_chunk(http: &reqwest::Client, q: &str) -> Result<(Option<String>, String, String), String> {
+/// Why a Google request failed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fail {
+    /// No answer at all (no network, connection dropped, timeout): fine to retry soon.
+    Offline,
+    /// Google answered, but with an error (429 rate limit) or an unreadable body: wait.
+    Refused,
+}
+
+/// Sort a failed request. `answered` = response headers had arrived.
+fn fail_kind(answered: bool, timed_out: bool) -> Fail {
+    // LEARN(human): only "nobody answered" counts as offline. A bad reply means someone
+    // did answer, so we stay polite and keep the long wait.
+    if !answered || timed_out {
+        Fail::Offline
+    } else {
+        Fail::Refused
+    }
+}
+
+async fn translate_chunk(http: &reqwest::Client, q: &str) -> Result<(Option<String>, String, String), (Fail, String)> {
     let v: Value = http
         .post("https://translate.googleapis.com/translate_a/single")
         .query(&[("client", "gtx"), ("sl", "auto"), ("tl", "en"), ("dt", "t"), ("dt", "rm")])
@@ -57,12 +80,12 @@ async fn translate_chunk(http: &reqwest::Client, q: &str) -> Result<(Option<Stri
         .header("User-Agent", "Mozilla/5.0")
         .send()
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| (fail_kind(false, e.is_timeout()), e.to_string()))?
         .error_for_status()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| (Fail::Refused, e.to_string()))?
         .json()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| (fail_kind(true, e.is_timeout()), e.to_string()))?;
     let mut trans = String::new();
     let mut roman = String::new();
     if let Some(segs) = v[0].as_array() {
@@ -92,7 +115,7 @@ enum Single {
     Got(String),
     Empty,
     /// Network error or Google said no (429 rate limit): stop asking for this song.
-    Blocked,
+    Blocked(Fail),
 }
 
 /// Romanization for a single line (used when the batch result can't be split per line).
@@ -104,9 +127,9 @@ async fn google_roman_line(http: &reqwest::Client, line: &str) -> Single {
         .header("User-Agent", "Mozilla/5.0")
         .send()
         .await;
-    let Ok(resp) = resp else { return Single::Blocked };
+    let Ok(resp) = resp else { return Single::Blocked(Fail::Offline) };
     if !resp.status().is_success() {
-        return Single::Blocked;
+        return Single::Blocked(Fail::Refused);
     }
     let Ok(v) = resp.json::<Value>().await else { return Single::Empty };
     let mut roman = String::new();
@@ -160,6 +183,8 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
         memo.roman_firm = vec![false; n];
     }
     memo.at_ms = crate::util::now_ms();
+    memo.offline = false; // `prior` may carry the last run's answer
+    let mut fails: Vec<Fail> = Vec::new();
     memo.texts = texts.iter().map(|t| t.trim().to_string()).collect();
 
     // Unique lyric lines only (choruses repeat a lot).
@@ -207,8 +232,9 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                         map_roman.extend(chunk.iter().cloned().zip(lines).map(|(k, v)| (k, v, true)));
                     }
                 }
-                Err(e) => {
+                Err((why, e)) => {
                     crate::log::write("GOOGLE", &format!("batch failed: {e}"));
+                    fails.push(why);
                     all_ok = false;
                     break; // offline or rate-limited: don't keep hammering
                 }
@@ -256,8 +282,9 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
                         answered = true;
                     }
                     Single::Empty => answered = true, // Google has none: asking again won't help
-                    Single::Blocked => {
+                    Single::Blocked(why) => {
                         crate::log::write("GOOGLE", "line lookup refused (rate limit or offline)");
+                        fails.push(why);
                         blocked = true;
                     }
                 }
@@ -277,6 +304,9 @@ pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, pri
         }
         memo.roman_ok = google_ok && all_google && !blocked;
     }
+
+    // One refusal is enough to keep the long wait.
+    memo.offline = !fails.is_empty() && !fails.contains(&Fail::Refused);
 
     for (i, text) in texts.iter().enumerate() {
         let key = text.trim();
@@ -317,5 +347,21 @@ mod tests {
         assert!(m.roman[0].is_some());
         assert!(m.roman[1].is_none());
         assert!(!m.complete(true));
+    }
+
+    #[test]
+    fn only_no_answer_counts_as_offline() {
+        assert_eq!(fail_kind(false, false), Fail::Offline); // couldn't connect
+        assert_eq!(fail_kind(false, true), Fail::Offline); // timed out
+        assert_eq!(fail_kind(true, true), Fail::Offline); // timed out halfway through the reply
+        assert_eq!(fail_kind(true, false), Fail::Refused); // reply made no sense
+    }
+
+    #[test]
+    fn old_memo_without_offline_flag_loads() {
+        let old = r#"{"sig":"x","lang":null,"roman":[null],"trans":[null],"roman_ok":false,"trans_ok":false,"at_ms":5}"#;
+        let m: Memo = serde_json::from_str(old).expect("0.3 memo");
+        assert!(!m.offline);
+        assert_eq!(m.at_ms, 5);
     }
 }

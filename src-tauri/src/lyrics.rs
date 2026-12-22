@@ -447,6 +447,12 @@ fn set_candidates(sh: &Shared, track_id: &str, list: Vec<Candidate>, index: usiz
     true
 }
 
+/// Leave Google alone for this memo? True when nothing is missing, or when Google refused
+/// less than 5 minutes ago (don't hammer it). Being offline is no reason to wait.
+fn retry_blocked(m: &crate::enrich::Memo, need_roman: bool, now: i64) -> bool {
+    m.complete(need_roman) || (!m.offline && now - m.at_ms < 5 * 60 * 1000)
+}
+
 pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, idx: usize) {
     let picked = {
         let g = sh.candidates.lock().unwrap();
@@ -523,8 +529,7 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     }
 
     if let Some(m) = &prior {
-        // complete, or tried less than 5 minutes ago (don't hammer a rate-limited Google)
-        if m.complete(need_roman) || util::now_ms() - m.at_ms < 5 * 60 * 1000 {
+        if retry_blocked(m, need_roman, util::now_ms()) {
             return;
         }
     }
@@ -854,6 +859,18 @@ mod tests {
         assert!(!needs_refresh(&instr, 900 * H, true, false));
         // Musixmatch off: missing word timings can't be fixed, don't retry for them
         assert!(!needs_refresh(&entry(true, false, true, true), 900 * H, false, true));
+    }
+
+    #[test]
+    fn five_minute_wait_is_for_refusals_only() {
+        const MIN: i64 = 60 * 1000;
+        let now = 100 * MIN;
+        let failed = |mins_ago: i64, offline| crate::enrich::Memo { at_ms: now - mins_ago * MIN, offline, ..Default::default() };
+        let done = crate::enrich::Memo { trans_ok: true, roman_ok: true, ..failed(60, false) };
+        assert!(retry_blocked(&done, true, now), "complete: nothing to fetch");
+        assert!(retry_blocked(&failed(1, false), true, now), "refused 1 min ago: wait");
+        assert!(!retry_blocked(&failed(6, false), true, now), "refused 6 min ago: try again");
+        assert!(!retry_blocked(&failed(1, true), true, now), "offline 1 min ago: try again");
     }
 
     #[test]
