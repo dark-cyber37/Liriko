@@ -32,6 +32,14 @@ impl Memo {
     pub fn complete(&self, need_roman: bool) -> bool {
         self.trans_ok && (self.roman_ok || !need_roman)
     }
+
+    /// Time left of the 5 minutes to leave Google alone after an answer that wasn't enough.
+    /// Being offline is no reason to wait. Still counts after a restart, unlike `Pause`.
+    pub fn wait_ms(&self, now: i64) -> Option<i64> {
+        let left = self.at_ms + 5 * MIN_MS - now;
+        // more than 5 minutes left = the PC clock was set back
+        (!self.offline && (1..=5 * MIN_MS).contains(&left)).then_some(left)
+    }
 }
 
 /// Stable fingerprint of the lines (FNV-1a), so a memo is only reused for the same lyrics.
@@ -135,32 +143,36 @@ impl Pause {
 struct Google {
     url: String,
     pause: Mutex<Pause>,
+    /// Tests put a clock here that they can move, so they need no real waiting.
+    now: Box<dyn Fn() -> i64 + Send + Sync>,
 }
 
 static GOOGLE: LazyLock<Google> = LazyLock::new(|| Google::new("https://translate.googleapis.com/translate_a/single"));
 
-/// Google refused a short while ago: no song may ask it now.
-pub fn google_paused() -> bool {
-    GOOGLE.paused()
-}
-
 /// End of the current pause (ms since 1970), for Settings.
 pub fn pause_until() -> Option<i64> {
-    GOOGLE.pause.lock().unwrap().until(crate::util::now_ms())
+    GOOGLE.pause.lock().unwrap().until((GOOGLE.now)())
 }
 
 /// The same, but only once per pause: for the message over the lyrics.
 pub fn pause_news() -> Option<i64> {
-    GOOGLE.pause.lock().unwrap().news(crate::util::now_ms())
+    GOOGLE.pause.lock().unwrap().news((GOOGLE.now)())
 }
 
 impl Google {
     fn new(url: &str) -> Self {
-        Google { url: url.to_string(), pause: Mutex::default() }
+        Google { url: url.to_string(), pause: Mutex::default(), now: Box::new(crate::util::now_ms) }
     }
 
     fn paused(&self) -> bool {
-        self.pause.lock().unwrap().active(crate::util::now_ms())
+        self.pause.lock().unwrap().active((self.now)())
+    }
+
+    /// How long this song must still wait before it may ask. None = it may ask now.
+    fn wait_ms(&self, prior: Option<&Memo>) -> Option<i64> {
+        let now = (self.now)();
+        let pause = self.pause.lock().unwrap().until(now).map(|until| until - now);
+        pause.or_else(|| prior.and_then(|m| m.wait_ms(now)))
     }
 
     /// Every request to Google goes through here, so none can slip past the pause.
@@ -177,7 +189,7 @@ impl Google {
             .send()
             .await
             .map_err(|e| (fail_kind(false, e.is_timeout()), e.to_string()))?;
-        let now = crate::util::now_ms();
+        let now = (self.now)();
         match resp.error_for_status() {
             Ok(resp) => {
                 self.pause.lock().unwrap().answered(now);
@@ -257,6 +269,52 @@ pub async fn pause(ms: u64) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms))).await;
 }
 
+/// The song on screen, as `keep_asking` needs it (tests use a pretend one).
+pub trait Song {
+    /// Still on screen, and could Google still add something?
+    fn wanted(&mut self, prior: Option<&Memo>) -> bool;
+    /// Ask Google once, then save and show the answer.
+    async fn ask(&mut self, prior: Option<&Memo>) -> Memo;
+    async fn sleep(&mut self, ms: u64);
+}
+
+/// Ask Google for this song. While Google pauses or can't be reached, wait and ask again,
+/// for as long as the song is wanted.
+pub async fn keep_asking(song: &mut impl Song, need_roman: bool, prior: Option<Memo>) {
+    keep_asking_with(&GOOGLE, song, need_roman, prior).await
+}
+
+async fn keep_asking_with(google: &Google, song: &mut impl Song, need_roman: bool, mut prior: Option<Memo>) {
+    const STEP_MS: i64 = 15 * 1000;
+    let mut offline_tries = 0;
+    loop {
+        // LEARN(human): don't sleep the whole pause in one go. Short naps with a look at the
+        // clock notice a new song soon, and still end on time if the PC slept meanwhile.
+        while let Some(left) = google.wait_ms(prior.as_ref()) {
+            song.sleep(left.min(STEP_MS) as u64).await;
+            if !song.wanted(prior.as_ref()) {
+                return;
+            }
+        }
+        let memo = song.ask(prior.as_ref()).await;
+        if memo.complete(need_roman) {
+            return;
+        }
+        if google.paused() {
+            offline_tries = 0; // refused: the wait above lasts until this pause ends
+        } else if memo.offline {
+            song.sleep(crate::lyrics::retry_wait_secs(offline_tries) * 1000).await;
+            offline_tries += 1;
+            if !song.wanted(Some(&memo)) {
+                return;
+            }
+        } else {
+            return; // answered, but not usable: asking again now would bring the same
+        }
+        prior = Some(memo);
+    }
+}
+
 /// Instant offline romanization (no network), shown while Google is still answering.
 pub fn offline(texts: &[String]) -> Memo {
     let japanese = texts.iter().any(|t| crate::translit::has_kana(t));
@@ -318,7 +376,7 @@ async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], nee
     if memo.roman_firm.len() != n {
         memo.roman_firm = vec![false; n];
     }
-    memo.at_ms = crate::util::now_ms();
+    memo.at_ms = (google.now)();
     memo.offline = false; // `prior` may carry the last run's answer
     let mut fails: Vec<Fail> = Vec::new();
     memo.texts = texts.iter().map(|t| t.trim().to_string()).collect();
@@ -584,6 +642,143 @@ mod tests {
         assert_eq!(asked(), 2);
         assert_eq!(later.trans[0].as_deref(), Some("Come"));
         assert_eq!(google.pause.lock().unwrap().refusals, 0, "a good answer starts the count again");
+    }
+
+    /// A song in front of a fake Google, with a clock that only moves when it sleeps.
+    struct Playing<'a> {
+        google: &'a Google,
+        clock: std::sync::Arc<std::sync::atomic::AtomicI64>,
+        /// Another song starts at this time.
+        leaves_at: i64,
+        /// The PC sleeps this long during the first nap.
+        pc_sleeps: i64,
+        /// When it asked, in ms.
+        asked_at: Vec<i64>,
+        memo: Option<Memo>,
+        messages: usize,
+    }
+
+    impl Playing<'_> {
+        fn now(&self) -> i64 {
+            self.clock.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        fn play(&mut self, prior: Option<Memo>) {
+            tauri::async_runtime::block_on(keep_asking_with(self.google, self, true, prior));
+        }
+    }
+
+    const LINE: &str = "आओ";
+    const T0: i64 = 1_000 * MIN_MS;
+    const YES: (&str, &str) = ("200 OK", r#"[[["Come","आओ"],[null,null,null,"aao"]],null,"hi"]"#);
+
+    impl Song for Playing<'_> {
+        fn wanted(&mut self, _: Option<&Memo>) -> bool {
+            self.now() < self.leaves_at
+        }
+        async fn ask(&mut self, prior: Option<&Memo>) -> Memo {
+            self.asked_at.push(self.now() - T0);
+            let http = reqwest::Client::builder().no_proxy().build().unwrap();
+            let memo = run_with(self.google, &http, &[LINE.to_string()], true, prior).await;
+            self.messages += self.google.pause.lock().unwrap().news(self.now()).is_some() as usize;
+            self.memo = Some(memo.clone());
+            memo
+        }
+        async fn sleep(&mut self, ms: u64) {
+            assert!(ms <= 120_000, "naps stay short");
+            let ms = ms as i64 + std::mem::take(&mut self.pc_sleeps);
+            self.clock.fetch_add(ms, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Runs `f` with a song in front of a fake Google; returns the requests that got there.
+    fn play_with(replies: &[(&'static str, &'static str)], f: impl FnOnce(&mut Playing)) -> usize {
+        let (mut google, count) = fake_google(replies);
+        let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(T0));
+        let c = clock.clone();
+        google.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
+        f(&mut Playing { google: &google, clock, leaves_at: i64::MAX, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 });
+        count.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[test]
+    fn a_refused_song_asks_again_when_each_pause_ends() {
+        let sent = play_with(&[NO, NO, NO, YES], |s| {
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 5 * MIN_MS, 20 * MIN_MS, 80 * MIN_MS], "pauses of 5, 15 and 60 min");
+            assert_eq!(s.messages, 3, "one message per pause");
+            assert_eq!(s.memo.as_ref().unwrap().trans[0].as_deref(), Some("Come"));
+        });
+        assert_eq!(sent, 4);
+    }
+
+    #[test]
+    fn a_song_started_during_a_pause_asks_once_when_it_ends() {
+        let sent = play_with(&[YES], |s| {
+            s.google.pause.lock().unwrap().refused(T0 - 2 * MIN_MS); // another song was refused
+            s.play(None);
+            assert_eq!(s.asked_at, [3 * MIN_MS]);
+        });
+        assert_eq!(sent, 1);
+    }
+
+    #[test]
+    fn a_song_played_again_during_a_pause_still_gets_its_turn() {
+        // saved a moment after the pause began, so its own 5 minutes end a little later
+        let refused = Memo { sig: signature(&[LINE.into()]), at_ms: T0 - 2 * MIN_MS + 700, ..Default::default() };
+        let sent = play_with(&[YES], |s| {
+            s.google.pause.lock().unwrap().refused(T0 - 2 * MIN_MS);
+            s.play(Some(refused.clone()));
+            assert_eq!(s.asked_at, [3 * MIN_MS + 700]);
+        });
+        assert_eq!(sent, 1);
+        // Liriko was restarted: the pause is forgotten, the song's own wait is not
+        let sent = play_with(&[YES], |s| {
+            s.play(Some(refused));
+            assert_eq!(s.asked_at, [3 * MIN_MS + 700]);
+        });
+        assert_eq!(sent, 1);
+    }
+
+    #[test]
+    fn a_song_that_is_left_does_not_ask_again() {
+        let sent = play_with(&[NO, YES], |s| {
+            s.leaves_at = T0 + 2 * MIN_MS;
+            s.play(None);
+            assert!(s.now() - s.leaves_at <= 15_000, "noticed within 15 s");
+        });
+        assert_eq!(sent, 1);
+        let sent = play_with(&[NO, YES], |s| {
+            s.leaves_at = T0 + 5 * MIN_MS; // exactly when the pause ends
+            s.play(None);
+        });
+        assert_eq!(sent, 1);
+    }
+
+    #[test]
+    fn a_pc_that_slept_through_the_pause_asks_at_once() {
+        let sent = play_with(&[NO, YES], |s| {
+            s.pc_sleeps = 30 * MIN_MS;
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 30 * MIN_MS + 15_000]);
+        });
+        assert_eq!(sent, 2);
+    }
+
+    #[test]
+    fn an_unreadable_answer_is_not_asked_for_again() {
+        assert_eq!(play_with(&[("200 OK", "<html>")], |s| s.play(None)), 1);
+    }
+
+    #[test]
+    fn offline_tries_keep_their_short_waits() {
+        play_with(&[YES], |s| {
+            let mut dead = Google::new("http://127.0.0.1:1/");
+            let c = s.clock.clone();
+            dead.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
+            let mut s = Playing { google: &dead, clock: s.clock.clone(), leaves_at: T0 + 20_000, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 15_000]);
+        });
     }
 
     #[test]

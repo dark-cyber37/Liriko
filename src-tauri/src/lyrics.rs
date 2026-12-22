@@ -612,14 +612,8 @@ fn set_candidates(sh: &Shared, track_id: &str, list: Vec<Candidate>, index: usiz
     true
 }
 
-/// Leave Google alone for this memo? True when nothing is missing, or when Google refused
-/// less than 5 minutes ago (don't hammer it). Being offline is no reason to wait.
-fn retry_blocked(m: &crate::enrich::Memo, need_roman: bool, now: i64) -> bool {
-    m.complete(need_roman) || (!m.offline && now - m.at_ms < 5 * 60 * 1000)
-}
-
 /// Seconds to wait before retry number `n` (from 0) after failing offline.
-fn retry_wait_secs(n: usize) -> u64 {
+pub fn retry_wait_secs(n: usize) -> u64 {
     // LEARN(human): quick tries first, for a short Wi-Fi drop; then one every 2 minutes,
     // so a long time offline costs almost nothing.
     [15, 30, 60].get(n).copied().unwrap_or(120)
@@ -666,7 +660,7 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     };
     emit_lyrics(&app, &sh, payload.clone());
 
-    let mut settings = sh.settings.lock().unwrap().clone();
+    let settings = sh.settings.lock().unwrap().clone();
     if payload.lines.is_empty() || !wants_enrichment(&settings) {
         return;
     }
@@ -675,7 +669,7 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
     let key = sh.current_track().filter(|t| t.id == track_id).map(|t| t.key);
     let memo_path = key.as_ref().map(|k| sh.data_dir.join("cache").join(format!("{k}.enrich.json")));
     let sig = crate::enrich::signature(&texts);
-    let mut prior = memo_path.as_deref().and_then(|p| read_memos(p).into_iter().find(|m| m.sig == sig));
+    let prior = memo_path.as_deref().and_then(|p| read_memos(p).into_iter().find(|m| m.sig == sig));
 
     // Saved result first: shows instantly, no network.
     if let Some(m) = &prior {
@@ -713,39 +707,46 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         return;
     }
 
-    if let Some(m) = &prior {
-        if retry_blocked(m, need_roman, util::now_ms()) {
-            return;
-        }
-    }
-
     if prior.is_none() && need_roman {
         let quick = crate::enrich::offline(&texts);
         if quick.roman.iter().any(|r| r.is_some()) && !show_memo(&app, &sh, &mut payload, &quick, &settings) {
             return;
         }
     }
-    // First try, then again on a timer for as long as we are offline and still wanted.
-    for n in 0.. {
-        if crate::enrich::google_paused() {
-            return; // refused on this or another song: saved and offline lines stay on screen
-        }
-        let memo = fetch_and_show(&app, &sh, turn, &mut payload, memo_path.as_deref(), prior.as_ref(), &settings).await;
-        if !memo.offline || memo.complete(settings.romanize || settings.latin_first) {
-            return; // got it, or Google refused: the 5-minute wait applies
-        }
-        crate::enrich::pause(retry_wait_secs(n) * 1000).await;
-        if APPLY_TURN.load(Ordering::SeqCst) != turn
-            || sh.current_track_id().as_deref() != Some(track_id.as_str())
-            || !same_on_screen(&sh.lyrics.lock().unwrap(), &payload)
+    let mut song = OnScreen { app: &app, sh: &sh, turn, payload, memo_path, settings };
+    crate::enrich::keep_asking(&mut song, need_roman, prior).await;
+}
+
+/// The song `apply_candidate` put on screen, while it asks Google or waits to ask.
+struct OnScreen<'a> {
+    app: &'a AppHandle,
+    sh: &'a Shared,
+    turn: u64,
+    payload: LyricsPayload,
+    memo_path: Option<std::path::PathBuf>,
+    settings: crate::state::Settings,
+}
+
+impl crate::enrich::Song for OnScreen<'_> {
+    fn wanted(&mut self, prior: Option<&crate::enrich::Memo>) -> bool {
+        if APPLY_TURN.load(Ordering::SeqCst) != self.turn
+            || self.sh.current_track_id().as_deref() != Some(self.payload.track_id.as_str())
+            || !same_on_screen(&self.sh.lyrics.lock().unwrap(), &self.payload)
         {
-            return; // another song, match or set of lines, or a newer call took over
+            return false; // another song, match or set of lines, or a newer call took over
         }
-        settings = sh.settings.lock().unwrap().clone();
-        if !settings.google || !wants_enrichment(&settings) {
-            return;
-        }
-        prior = Some(memo);
+        self.settings = self.sh.settings.lock().unwrap().clone();
+        let s = &self.settings;
+        let texts: Vec<String> = self.payload.lines.iter().map(|l| l.text.clone()).collect();
+        s.google && crate::enrich::worth_asking(&texts, s.romanize || s.latin_first, s.translate, &s.excluded_langs, prior)
+    }
+
+    async fn ask(&mut self, prior: Option<&crate::enrich::Memo>) -> crate::enrich::Memo {
+        fetch_and_show(self.app, self.sh, self.turn, &mut self.payload, self.memo_path.as_deref(), prior, &self.settings).await
+    }
+
+    async fn sleep(&mut self, ms: u64) {
+        crate::enrich::pause(ms).await;
     }
 }
 
@@ -1150,11 +1151,10 @@ mod tests {
         const MIN: i64 = 60 * 1000;
         let now = 100 * MIN;
         let failed = |mins_ago: i64, offline| crate::enrich::Memo { at_ms: now - mins_ago * MIN, offline, ..Default::default() };
-        let done = crate::enrich::Memo { trans_ok: true, roman_ok: true, ..failed(60, false) };
-        assert!(retry_blocked(&done, true, now), "complete: nothing to fetch");
-        assert!(retry_blocked(&failed(1, false), true, now), "refused 1 min ago: wait");
-        assert!(!retry_blocked(&failed(6, false), true, now), "refused 6 min ago: try again");
-        assert!(!retry_blocked(&failed(1, true), true, now), "offline 1 min ago: try again");
+        assert_eq!(failed(1, false).wait_ms(now), Some(4 * MIN), "refused 1 min ago: wait");
+        assert_eq!(failed(6, false).wait_ms(now), None, "refused 6 min ago: try again");
+        assert_eq!(failed(1, true).wait_ms(now), None, "offline 1 min ago: try again");
+        assert_eq!(failed(-90, false).wait_ms(now), None, "PC clock set back: don't wait for hours");
     }
 
     #[test]
