@@ -282,16 +282,19 @@ fn cache_path(sh: &Shared, t: &Track) -> std::path::PathBuf {
 }
 
 /// The cache file for this recording. One per song, except when the song's file holds
-/// lyrics the user picked for another version (live, remix): then this version gets a
+/// lyrics to keep for another version (live, remix): then this version gets a
 /// file of its own, named by its length, so neither replaces the other.
 fn cache_file(sh: &Shared, t: &Track) -> std::path::PathBuf {
     let main = cache_path(sh, t);
-    let other_versions_pick = read_cache(&main).is_some_and(|e| e.picked && !same_version(&e, t.duration_sec));
-    if other_versions_pick {
+    if read_cache(&main).is_some_and(|e| kept_for_other_version(&e, t.duration_sec)) {
         let secs = (t.duration_sec / 10.0).round() as i64 * 10; // players disagree by a second or two
         return sh.data_dir.join("cache").join(format!("{}.{secs}s.json", t.key));
     }
     main
+}
+
+fn kept_for_other_version(e: &CacheEntry, track_sec: f64) -> bool {
+    (e.picked || e.keep_first) && !same_version(e, track_sec)
 }
 
 /// One song's cached lookup, plus what is needed to judge whether it is still good.
@@ -308,6 +311,9 @@ pub struct CacheEntry {
     pub karaoke: bool,
     /// The user chose these lyrics with Search yourself: never replace them automatically.
     pub picked: bool,
+    /// Came from 0.3, which didn't note who chose the first match. It may be the user's
+    /// pick, so refreshes add new results after it.
+    pub keep_first: bool,
     pub list: Vec<Candidate>,
 }
 
@@ -322,7 +328,7 @@ impl CacheEntry {
 }
 
 /// Read a cache file. 0.3 wrote a bare list of candidates: that still loads,
-/// dated by the file's own time, with Musixmatch counted as asked.
+/// dated by the file's own time, with Musixmatch counted as asked, and its first match kept.
 pub fn read_cache(path: &std::path::Path) -> Option<CacheEntry> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
     if v.is_array() {
@@ -331,7 +337,7 @@ pub fn read_cache(path: &std::path::Path) -> Option<CacheEntry> {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis() as i64);
-        return Some(CacheEntry { at_ms, musixmatch: true, list: serde_json::from_value(v).ok()?, ..Default::default() });
+        return Some(CacheEntry { at_ms, musixmatch: true, keep_first: true, list: serde_json::from_value(v).ok()?, ..Default::default() });
     }
     serde_json::from_value(v).ok()
 }
@@ -354,9 +360,32 @@ fn note_empty_refresh(path: &std::path::Path, e: CacheEntry, failed: Option<Fail
     }
 }
 
+/// The entry to save after a lookup found something. Earlier results stay reachable with
+/// "Next match".
+fn refreshed(old: Option<&CacheEntry>, found: Vec<Candidate>, track_sec: f64, musixmatch: bool, karaoke: bool) -> CacheEntry {
+    let saved = old.map_or(&[][..], |e| &e.list);
+    let keep_first = old.is_some_and(|e| e.keep_first);
+    // LEARN(human): a note "keep the first one" travels with the file. Marking it `picked`
+    // would also work, but then the song would never be looked up again.
+    let first = saved.iter().take(keep_first as usize);
+    let mut list: Vec<Candidate> = Vec::new();
+    for c in first.chain(&found).chain(saved) {
+        if !list.iter().any(|x| same_lyrics(x, c)) {
+            list.push(c.clone());
+        }
+    }
+    CacheEntry { at_ms: util::now_ms(), track_sec, musixmatch, karaoke, picked: false, keep_first, list }
+}
+
 /// Same recording? The cache key drops "(Live)", "(Extended Mix)" and such, so a
 /// remix shares its file with the original. Their lengths usually tell them apart.
 pub fn same_version(e: &CacheEntry, track_sec: f64) -> bool {
+    if e.keep_first && e.track_sec <= 0.0 {
+        // The first match can be a pick of any length; the ones after it came from the lookup
+        // for this recording. So one that fits is enough.
+        let mut known = e.list.iter().map(|c| c.duration).filter(|d| *d > 0.0).peekable();
+        return known.peek().is_none() || known.any(|d| util::duration_match(track_sec, d));
+    }
     let made_for = if e.track_sec > 0.0 {
         e.track_sec
     } else {
@@ -491,7 +520,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
 
     // Usually one round. Again on a timer only while lookups fail and there is nothing to show.
     let mut failures: Option<(Fail, usize)> = None;
-    let (mut found, karaoke, mxm) = loop {
+    let (found, karaoke, mxm) = loop {
         let (karaoke, mxm) = sh.lookup_switches(); // may have changed during a wait
         let (found, failed) = lookup(&sh, &t, karaoke, mxm).await;
         if !found.is_empty() {
@@ -519,13 +548,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
     if read_cache(&path).is_some_and(|e| e.picked) {
         return; // the user picked lyrics with Search yourself while we were looking
     }
-    // earlier results stay reachable with "Try next match"
-    for c in &shown {
-        if !found.iter().any(|f| same_lyrics(f, c)) {
-            found.push(c.clone());
-        }
-    }
-    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: t.duration_sec, musixmatch: mxm, karaoke, picked: false, list: found };
+    let entry = refreshed(cached.as_ref(), found, t.duration_sec, mxm, karaoke);
     write_cache(&path, &entry);
 
     // Swap the new results in. If the user already moved to another match, keep
@@ -989,7 +1012,7 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
         g.list.clone()
     };
     let (karaoke, musixmatch) = sh.lookup_switches();
-    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, list };
+    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, keep_first: false, list };
     write_cache(&cache_file(sh, &track), &entry);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
     tauri::async_runtime::spawn(async move { apply_candidate(app2, sh2, id, 0).await });
@@ -1166,6 +1189,62 @@ mod tests {
         assert_eq!(e.list.len(), 1);
         assert!(e.musixmatch && !e.picked && e.at_ms > 0);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn named(name: &str, synced: bool, words: bool, dur: f64) -> Candidate {
+        Candidate { plain: Some(name.into()), ..cand(synced, words, dur) }
+    }
+
+    fn names(e: &CacheEntry) -> Vec<&str> {
+        e.list.iter().filter_map(|c| c.plain.as_deref()).collect()
+    }
+
+    #[test]
+    fn first_match_from_0_3_stays_first() {
+        let p = std::env::temp_dir().join(format!("liriko-keep-{}.json", std::process::id()));
+        // written by 0.3: a bare list, first match without timed lines
+        let old = vec![named("old", false, false, 200.0), named("old2", false, false, 200.0)];
+        std::fs::write(&p, serde_json::to_string(&old).unwrap()).unwrap();
+
+        let e = read_cache(&p).unwrap();
+        assert!(needs_refresh(&e, 0, true, true), "still looked up again");
+        write_cache(&p, &refreshed(Some(&e), vec![named("timed", true, false, 200.0)], 200.0, true, true));
+        let e = read_cache(&p).unwrap(); // 0.4 format now
+        assert_eq!(names(&e), ["old", "timed", "old2"]);
+
+        // an online "nothing found" in between must not lose the note
+        note_empty_refresh(&p, e, None, true, true);
+        let e = read_cache(&p).unwrap();
+        // the lookup can also return the old match again
+        let better = vec![named("words", true, true, 200.0), old[0].clone()];
+        write_cache(&p, &refreshed(Some(&e), better, 200.0, true, true));
+        let e = read_cache(&p).unwrap();
+        assert_eq!(names(&e), ["old", "words", "timed", "old2"]);
+        assert!(!e.picked);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn new_results_still_go_first_in_0_4_files() {
+        let e: CacheEntry = serde_json::from_str(r#"{"atMs":5,"trackSec":200.0,"list":[]}"#).unwrap();
+        assert!(!e.keep_first, "0.4 files without the note");
+        let e = CacheEntry { list: vec![named("old", true, false, 200.0)], ..e };
+        let e = refreshed(Some(&e), vec![named("new", true, true, 200.0)], 200.0, true, true);
+        assert_eq!(names(&e), ["new", "old"]);
+        assert!(!e.keep_first);
+        assert_eq!(names(&refreshed(None, vec![named("new", true, false, 200.0)], 200.0, true, true)), ["new"]);
+    }
+
+    #[test]
+    fn a_remix_does_not_overwrite_lyrics_from_0_3() {
+        let old = |list| CacheEntry { keep_first: true, list, ..Default::default() };
+        let song = old(vec![named("a", true, false, 200.0)]);
+        assert!(!kept_for_other_version(&song, 205.0));
+        assert!(kept_for_other_version(&song, 370.0), "the remix gets its own file");
+        // a pick of another length, in front of what the lookup had found for this song
+        let picked = old(vec![named("pick", true, false, 300.0), named("a", true, false, 200.0)]);
+        assert!(same_version(&picked, 200.0));
+        assert!(same_version(&old(vec![named("a", true, false, 0.0)]), 200.0), "no lengths known");
     }
 
     #[test]
