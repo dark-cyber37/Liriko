@@ -5,7 +5,7 @@ use crate::state::{Candidate, Line, LyricsPayload, Shared, Track, Word};
 use crate::util;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
 const UA: &str = "Liriko/0.1 (personal floating lyrics overlay)";
@@ -350,13 +350,31 @@ fn write_cache(path: &std::path::Path, entry: &CacheEntry) {
     }
 }
 
+/// Held while a Search pick is put in place, and while a lookup checks for a pick and then
+/// saves or shows its result. So a pick can't slip in between the check and the save.
+/// Take it before `candidates`, never after.
+static PICK_LOCK: Mutex<()> = Mutex::new(());
+
+/// Save a lookup's entry, unless the file now holds a pick made while we were looking.
+/// Hold `PICK_LOCK`. False = not saved, the pick stays.
+fn save_unless_picked(path: &std::path::Path, entry: &CacheEntry) -> bool {
+    // LEARN(human): look at the file again right before writing. What we read before the
+    // lookup can be many seconds old, and the user's own choice always wins.
+    if read_cache(path).is_some_and(|e| e.picked) {
+        return false;
+    }
+    write_cache(path, entry);
+    true
+}
+
 /// A refresh of a saved song brought nothing. Remember the attempt, so it isn't repeated
 /// on every play (the wait in needs_refresh starts again).
 fn note_empty_refresh(path: &std::path::Path, e: CacheEntry, failed: Option<Fail>, musixmatch: bool, karaoke: bool) {
     // LEARN(human): a failed lookup never got a real "no", so it isn't an attempt. The old
     // time stays, and the next play tries again.
     if failed.is_none() {
-        write_cache(path, &CacheEntry { at_ms: util::now_ms(), musixmatch, karaoke, ..e });
+        let _guard = PICK_LOCK.lock().unwrap();
+        save_unless_picked(path, &CacheEntry { at_ms: util::now_ms(), musixmatch, karaoke, ..e });
     }
 }
 
@@ -530,12 +548,17 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
             note_empty_refresh(&path, e, failed, mxm, karaoke);
             return;
         }
-        if !keep_looking(&sh, turn, &t.id) {
-            return;
+        {
+            let _guard = PICK_LOCK.lock().unwrap();
+            if !keep_looking(&sh, turn, &t.id) {
+                return;
+            }
+            if failures.is_none() {
+                set_candidates(&sh, &t.id, Vec::new(), 0);
+            }
         }
         if failures.is_none() {
             // Shows "no lyrics". Once is enough: it stays up during the retries.
-            set_candidates(&sh, &t.id, Vec::new(), 0);
             apply_candidate(app.clone(), sh.clone(), t.id.clone(), 0).await;
         }
         let Some(why) = failed else { return }; // a real "not found"
@@ -545,32 +568,35 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
             return;
         }
     };
-    if read_cache(&path).is_some_and(|e| e.picked) {
-        return; // the user picked lyrics with Search yourself while we were looking
-    }
     let entry = refreshed(cached.as_ref(), found, t.duration_sec, mxm, karaoke);
-    write_cache(&path, &entry);
-
-    // Swap the new results in. If the user already moved to another match, keep
-    // showing that one (the merge above keeps it in the list).
-    let now_showing = {
-        let g = sh.candidates.lock().unwrap();
-        (g.track_id == t.id).then(|| g.list.get(g.index).cloned()).flatten()
-    };
-    let keep_idx = now_showing
-        .as_ref()
-        .filter(|c| shown.first().is_none_or(|first| !same_lyrics(first, c)))
-        .and_then(|c| entry.list.iter().position(|f| same_lyrics(f, c)));
-    match keep_idx {
-        Some(i) => {
-            set_candidates(&sh, &t.id, entry.list, i); // list grows, same lyrics on screen
+    let show_first = {
+        let _guard = PICK_LOCK.lock().unwrap();
+        if !save_unless_picked(&path, &entry) {
+            return; // the user picked lyrics with Search yourself while we were looking
         }
-        None => {
-            let unchanged = now_showing.as_ref().is_some_and(|c| same_lyrics(&entry.list[0], c));
-            if set_candidates(&sh, &t.id, entry.list, 0) && !unchanged {
-                apply_candidate(app, sh, t.id, 0).await;
+        // Swap the new results in. If the user already moved to another match, keep
+        // showing that one (the merge above keeps it in the list).
+        let now_showing = {
+            let g = sh.candidates.lock().unwrap();
+            (g.track_id == t.id).then(|| g.list.get(g.index).cloned()).flatten()
+        };
+        let keep_idx = now_showing
+            .as_ref()
+            .filter(|c| shown.first().is_none_or(|first| !same_lyrics(first, c)))
+            .and_then(|c| entry.list.iter().position(|f| same_lyrics(f, c)));
+        match keep_idx {
+            Some(i) => {
+                set_candidates(&sh, &t.id, entry.list, i); // list grows, same lyrics on screen
+                false
+            }
+            None => {
+                let unchanged = now_showing.as_ref().is_some_and(|c| same_lyrics(&entry.list[0], c));
+                set_candidates(&sh, &t.id, entry.list, 0) && !unchanged
             }
         }
+    };
+    if show_first {
+        apply_candidate(app, sh, t.id, 0).await;
     }
 }
 
@@ -1000,6 +1026,7 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
 pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Result<(), String> {
     let cand = sh.search.lock().unwrap().get(index).cloned().ok_or("Search again, the results are gone")?;
     let track = sh.current_track().ok_or("Play the song first, then pick its lyrics")?;
+    let guard = PICK_LOCK.lock().unwrap(); // a running lookup must see all of this or none
     let list = {
         let mut g = sh.candidates.lock().unwrap();
         if g.track_id != track.id {
@@ -1014,6 +1041,7 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
     let (karaoke, musixmatch) = sh.lookup_switches();
     let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, keep_first: false, list };
     write_cache(&cache_file(sh, &track), &entry);
+    drop(guard);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
     tauri::async_runtime::spawn(async move { apply_candidate(app2, sh2, id, 0).await });
     let _ = app.emit("toast", "Lyrics picked and saved for this song");
@@ -1197,6 +1225,26 @@ mod tests {
 
     fn names(e: &CacheEntry) -> Vec<&str> {
         e.list.iter().filter_map(|c| c.plain.as_deref()).collect()
+    }
+
+    #[test]
+    fn a_late_lookup_never_replaces_a_pick() {
+        let p = std::env::temp_dir().join(format!("liriko-pick-{}.json", std::process::id()));
+        let old = CacheEntry { at_ms: 5, list: vec![named("old", false, false, 200.0)], ..Default::default() };
+        write_cache(&p, &old);
+        // not picked: an empty refresh still sets the new time
+        note_empty_refresh(&p, old.clone(), None, true, true);
+        assert!(read_cache(&p).unwrap().at_ms > 5);
+
+        // picked while the lookup that read `old` was still running
+        let pick = CacheEntry { at_ms: 7, picked: true, list: vec![named("pick", true, false, 200.0)], ..Default::default() };
+        write_cache(&p, &pick);
+        note_empty_refresh(&p, old.clone(), None, true, true);
+        assert!(!save_unless_picked(&p, &refreshed(Some(&old), vec![named("new", true, true, 200.0)], 200.0, true, true)));
+        let e = read_cache(&p).unwrap();
+        assert!(e.picked && e.at_ms == 7);
+        assert_eq!(names(&e), ["pick"]);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
