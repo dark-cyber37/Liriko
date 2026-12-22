@@ -1,5 +1,6 @@
 //! Lyrics lookup: disk cache (if still good) -> LRCLib -> Musixmatch (opt-in; when LRCLib has nothing synced, or for word timings).
 
+use crate::enrich::{fail_kind, Fail};
 use crate::state::{Candidate, Line, LyricsPayload, Shared, Track, Word};
 use crate::util;
 use serde_json::Value;
@@ -31,16 +32,43 @@ fn cand_from_lrclib(v: &Value) -> Option<Candidate> {
     })
 }
 
-async fn get_json(http: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Option<Value> {
-    let resp = http.get(url).query(query).header("User-Agent", UA).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    resp.json::<Value>().await.ok()
+/// Does this HTTP error status mean "no such lyrics", rather than "something went wrong"?
+fn means_not_found(status: u16) -> bool {
+    // LEARN(human): 404 = no match. 400 = LRCLib can't use the question (it says so for
+    // tracks over an hour long). Asking again gives the same answer, so it isn't a failure.
+    matches!(status, 400 | 404)
 }
 
-pub async fn lrclib(http: &reqwest::Client, t: &Track) -> Vec<Candidate> {
+/// Ask LRCLib. `Ok(Null)` = it answered that it has nothing.
+async fn get_json(http: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Value, Fail> {
+    let sent = http.get(url).query(query).header("User-Agent", UA).send().await;
+    let resp = sent.map_err(|e| fail_kind(false, e.is_timeout()))?;
+    if means_not_found(resp.status().as_u16()) {
+        return Ok(Value::Null);
+    }
+    if !resp.status().is_success() {
+        return Err(Fail::Refused);
+    }
+    resp.json().await.map_err(|e| fail_kind(true, e.is_timeout()))
+}
+
+/// Sum up one round of requests: `None` = every one was answered properly.
+fn round_failure(results: &[Option<Fail>]) -> Option<Fail> {
+    // LEARN(human): "offline" only when nobody answered at all. If even one request got an
+    // answer, the server is up but struggling, so it counts as a refusal (longer wait).
+    if results.iter().all(|r| r.is_none()) {
+        None
+    } else if results.iter().all(|r| *r == Some(Fail::Offline)) {
+        Some(Fail::Offline)
+    } else {
+        Some(Fail::Refused)
+    }
+}
+
+/// The matches found, plus why the search is incomplete if a request failed.
+pub async fn lrclib(http: &reqwest::Client, t: &Track) -> (Vec<Candidate>, Option<Fail>) {
     let mut out: Vec<Candidate> = Vec::new();
+    let mut asked: Vec<Option<Fail>> = Vec::new();
 
     // 1) exact match endpoint
     if t.duration_sec > 0.0 && !t.artist.is_empty() {
@@ -51,23 +79,27 @@ pub async fn lrclib(http: &reqwest::Client, t: &Track) -> Vec<Candidate> {
             ("album_name", t.album.as_str()),
             ("duration", dur.as_str()),
         ];
-        if let Some(v) = get_json(http, "https://lrclib.net/api/get", &q).await {
-            if let Some(c) = cand_from_lrclib(&v) {
-                out.push(c);
-            }
+        let got = get_json(http, "https://lrclib.net/api/get", &q).await;
+        asked.push(got.as_ref().err().copied());
+        if let Some(c) = got.ok().as_ref().and_then(cand_from_lrclib) {
+            out.push(c);
         }
     }
 
     // 2) search endpoint(s)
     let mut results: Vec<Value> = Vec::new();
     let q1 = [("track_name", t.title.as_str()), ("artist_name", t.artist.as_str())];
-    if let Some(Value::Array(a)) = get_json(http, "https://lrclib.net/api/search", &q1).await {
+    let got = get_json(http, "https://lrclib.net/api/search", &q1).await;
+    asked.push(got.as_ref().err().copied());
+    if let Ok(Value::Array(a)) = got {
         results.extend(a);
     }
     if results.is_empty() {
         let both = format!("{} {}", t.artist, t.title);
         let q2 = [("q", both.trim())];
-        if let Some(Value::Array(a)) = get_json(http, "https://lrclib.net/api/search", &q2).await {
+        let got = get_json(http, "https://lrclib.net/api/search", &q2).await;
+        asked.push(got.as_ref().err().copied());
+        if let Ok(Value::Array(a)) = got {
             results.extend(a);
         }
     }
@@ -103,7 +135,7 @@ pub async fn lrclib(http: &reqwest::Client, t: &Track) -> Vec<Candidate> {
         })
     });
     out.truncate(8);
-    out
+    (out, round_failure(&asked))
 }
 
 /// Parse LRC: "[mm:ss.xx]text", multiple time tags allowed, metadata tags skipped.
@@ -342,8 +374,9 @@ pub fn needs_refresh(e: &CacheEntry, age_ms: i64, mxm: bool, karaoke: bool) -> b
     (!e.has_synced() && age_ms > 12 * HOUR) || (wants_words && age_ms > 72 * HOUR)
 }
 
-async fn lookup(sh: &Shared, t: &Track, karaoke: bool, mxm: bool) -> Vec<Candidate> {
-    let mut cands = lrclib(&sh.http, t).await;
+/// All matches for a song, plus why LRCLib's part is incomplete if it failed.
+async fn lookup(sh: &Shared, t: &Track, karaoke: bool, mxm: bool) -> (Vec<Candidate>, Option<Fail>) {
+    let (mut cands, failed) = lrclib(&sh.http, t).await;
     let has_synced = cands.iter().any(|c| c.synced.is_some());
     // Musixmatch (opt-in): fallback when LRCLib has nothing synced, or for word timings (karaoke).
     if mxm && (!has_synced || karaoke) {
@@ -355,7 +388,7 @@ async fn lookup(sh: &Shared, t: &Track, karaoke: bool, mxm: bool) -> Vec<Candida
             }
         }
     }
-    cands
+    (cands, failed)
 }
 
 fn same_lyrics(a: &Candidate, b: &Candidate) -> bool {
@@ -390,7 +423,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
         }
     }
 
-    let mut found = lookup(&sh, &t, karaoke, mxm).await;
+    let (mut found, _failed) = lookup(&sh, &t, karaoke, mxm).await;
     if found.is_empty() {
         // Offline or nothing found. Remember the attempt, so a failed refresh isn't
         // repeated on every play (the wait in needs_refresh starts again).
@@ -795,14 +828,14 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
     let mut results: Vec<Value> = Vec::new();
     if !title.is_empty() {
         let q = [("track_name", title.as_str()), ("artist_name", artist.as_str())];
-        if let Some(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+        if let Ok(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
             results.extend(a);
         }
     }
     if results.len() < 3 {
         let both = format!("{artist} {title}");
         let q = [("q", both.trim())];
-        if let Some(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+        if let Ok(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
             results.extend(a);
         }
     }
@@ -895,6 +928,43 @@ mod tests {
             duration: dur,
             ..Default::default()
         }
+    }
+
+    /// A local server that gives one fixed answer to one request.
+    fn answer_once(status: &str, body: &str) -> String {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let reply = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        std::thread::spawn(move || {
+            let (mut c, _) = server.accept().unwrap();
+            let _ = c.read(&mut [0; 4096]);
+            let _ = c.write_all(reply.as_bytes());
+        });
+        url
+    }
+
+    #[test]
+    fn failed_is_not_the_same_as_not_found() {
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let ask = |url: String| tauri::async_runtime::block_on(get_json(&http, &url, &[]));
+        let nothing = Ok(Value::Null);
+        assert_eq!(ask(answer_once("404 Not Found", "{}")), nothing);
+        assert_eq!(ask(answer_once("400 Bad Request", "{}")), nothing, "track over an hour long");
+        assert_eq!(ask(answer_once("200 OK", "[]")), Ok(Value::Array(vec![])));
+        assert_eq!(ask(answer_once("429 Too Many Requests", "{}")), Err(Fail::Refused));
+        assert_eq!(ask(answer_once("500 Internal Server Error", "{}")), Err(Fail::Refused));
+        assert_eq!(ask(answer_once("200 OK", "<html>")), Err(Fail::Refused), "bad JSON");
+        assert_eq!(ask("http://127.0.0.1:1/".into()), Err(Fail::Offline), "nobody there");
+    }
+
+    #[test]
+    fn a_round_is_offline_only_when_nobody_answered() {
+        let (off, no) = (Some(Fail::Offline), Some(Fail::Refused));
+        assert_eq!(round_failure(&[None, None, None]), None);
+        assert_eq!(round_failure(&[off, off, off]), off);
+        assert_eq!(round_failure(&[off, None, None]), no, "one timed out, the others answered");
+        assert_eq!(round_failure(&[off, no]), no);
     }
 
     #[test]

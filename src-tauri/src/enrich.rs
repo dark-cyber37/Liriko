@@ -52,17 +52,17 @@ fn is_lyric(s: &str) -> bool {
     !t.is_empty() && t.chars().any(|c| c.is_alphanumeric())
 }
 
-/// Why a Google request failed.
+/// Why a request failed (Google here, LRCLib in lyrics.rs).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Fail {
+pub enum Fail {
     /// No answer at all (no network, connection dropped, timeout): fine to retry soon.
     Offline,
-    /// Google answered, but with an error (429 rate limit) or an unreadable body: wait.
+    /// The server answered, but with an error (429 rate limit) or an unreadable body: wait.
     Refused,
 }
 
 /// Sort a failed request. `answered` = response headers had arrived.
-fn fail_kind(answered: bool, timed_out: bool) -> Fail {
+pub fn fail_kind(answered: bool, timed_out: bool) -> Fail {
     // LEARN(human): only "nobody answered" counts as offline. A bad reply means someone
     // did answer, so we stay polite and keep the long wait.
     if !answered || timed_out {
