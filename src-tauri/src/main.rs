@@ -558,6 +558,12 @@ fn crash_report() -> String {
     log::report()
 }
 
+/// When Liriko may ask Google again (ms since 1970), or null when it isn't pausing.
+#[tauri::command]
+fn google_pause() -> Option<i64> {
+    enrich::pause_until()
+}
+
 /// Japanese dictionary row in Settings.
 #[tauri::command]
 fn dict_status() -> serde_json::Value {
@@ -832,6 +838,7 @@ fn main() {
             window_info,
             power_state,
             dict_status,
+            google_pause,
             log_error,
             update_state,
             update_check,

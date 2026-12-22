@@ -178,6 +178,9 @@ label.row:hover { background: var(--card-hover); }
 .lbl { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
 .lbl small { color: var(--text-2); font-size: 12px; line-height: 16px; margin-top: 2px; }
 
+.lbl small.alert { color: var(--danger); }
+.lbl small.alert:empty { display: none; }
+
 /* reset-to-default button, shown when a setting differs from default */
 .reset {
   display: none; place-items: center; width: 28px; height: 28px; margin-left: auto; margin-right: -8px;

@@ -88,6 +88,8 @@ struct Pause {
     until_ms: i64,
     /// Refusals since the last good answer.
     refusals: usize,
+    /// This pause still has to be shown to the user.
+    unseen: bool,
 }
 
 impl Pause {
@@ -105,7 +107,21 @@ impl Pause {
         let ms = pause_ms(self.refusals);
         self.refusals += 1;
         self.until_ms = now + ms;
+        self.unseen = true;
         Some(ms)
+    }
+
+    /// When the pause ends, or None when there is none.
+    fn until(&self, now: i64) -> Option<i64> {
+        self.active(now).then_some(self.until_ms)
+    }
+
+    /// The end of a pause nobody was told about yet: gives it once, then None.
+    fn news(&mut self, now: i64) -> Option<i64> {
+        // LEARN(human): one message per pause. Songs skipped during it stay quiet, or
+        // every new song would bring the same bad news again.
+        let fresh = std::mem::take(&mut self.unseen);
+        self.until(now).filter(|_| fresh)
     }
 
     fn answered(&mut self, now: i64) {
@@ -126,6 +142,16 @@ static GOOGLE: LazyLock<Google> = LazyLock::new(|| Google::new("https://translat
 /// Google refused a short while ago: no song may ask it now.
 pub fn google_paused() -> bool {
     GOOGLE.paused()
+}
+
+/// End of the current pause (ms since 1970), for Settings.
+pub fn pause_until() -> Option<i64> {
+    GOOGLE.pause.lock().unwrap().until(crate::util::now_ms())
+}
+
+/// The same, but only once per pause: for the message over the lyrics.
+pub fn pause_news() -> Option<i64> {
+    GOOGLE.pause.lock().unwrap().news(crate::util::now_ms())
 }
 
 impl Google {
@@ -503,6 +529,9 @@ mod tests {
         song(&google, &["चलो"], None);
         song(&google, &["सुनो"], None);
         assert_eq!(asked(), 1, "other songs must not ask during the pause");
+        let news = || google.pause.lock().unwrap().news(crate::util::now_ms());
+        assert!(news().is_some());
+        assert_eq!(news(), None, "one message per pause");
 
         google.pause.lock().unwrap().until_ms = 0; // the pause is over
         let later = song(&google, &["आओ"], None);
@@ -543,6 +572,8 @@ mod tests {
         }
         p.answered(now);
         assert_eq!(p.refused(now), Some(5 * MIN_MS), "back to the short pause");
+        assert_eq!(p.until(now), Some(now + 5 * MIN_MS));
+        assert_eq!(p.news(now + 5 * MIN_MS), None, "over already: nothing to tell");
         assert!(!p.active(now - 24 * 60 * MIN_MS), "PC clock set back a day");
     }
 }

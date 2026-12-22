@@ -58,3 +58,11 @@ test("long instrumental gap is detected", () => {
   const g = R.gapAt(lyr, 12, 1);
   assert.ok(g && g.left > 0);
 });
+
+test("Google pause message shows the time, then goes away", () => {
+  const now = new Date(2026, 0, 1, 21, 0).getTime();
+  const text = R.googlePauseText(now + 5 * 60000, now);
+  assert.match(text, /^Google Translate refused\. Next try after \d\d.05.*\.$/);
+  assert.equal(R.googlePauseText(now, now), "");
+  assert.equal(R.googlePauseText(null, now), "");
+});

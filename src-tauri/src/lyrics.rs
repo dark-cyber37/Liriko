@@ -775,6 +775,9 @@ async fn fetch_and_show(
     if let Some(p) = memo_path {
         save_memo(p, &memo);
     }
+    if let Some(until) = crate::enrich::pause_news() {
+        let _ = app.emit("google_pause", until);
+    }
     // `prior` is on screen already: don't redraw the same lines after every failed retry
     let news = prior.is_none_or(|p| p.lang != memo.lang || p.roman != memo.roman || p.trans != memo.trans);
     // a newer call shows its own result, with newer settings

@@ -140,6 +140,16 @@ function applyShowIf() {
 }
 const same = (a, b) => JSON.stringify(typeof a === "string" ? a.toLowerCase() : a) === JSON.stringify(typeof b === "string" ? b.toLowerCase() : b);
 
+// ---------- Google pause ----------
+let googlePauseEnd = 0, googlePauseTimer = null;
+function showGooglePause(until = googlePauseEnd) {
+  googlePauseEnd = until || 0;
+  clearTimeout(googlePauseTimer);
+  const text = settings.google ? R.googlePauseText(googlePauseEnd) : "";
+  $("#google-pause").textContent = text;
+  if (text) googlePauseTimer = setTimeout(showGooglePause, googlePauseEnd - Date.now() + 500);
+}
+
 // ---------- Japanese dictionary ----------
 let dictBusy = false;
 function showDict() {
@@ -320,6 +330,7 @@ function fill(s) {
     row.classList.toggle("changed", k in defaults && !same(settings[k], defaults[k]));
   }
   applyShowIf();
+  showGooglePause();
   if ($("#find").value.trim()) applySearch();
   renderChips();
   renderPresets();
@@ -800,6 +811,7 @@ function tick(now) {
   });
   await listen("art", (e) => { art = e.payload; showArt(); });
   await listen("hotkey_problems", (e) => showProblems(e.payload || []));
+  await listen("google_pause", (e) => showGooglePause(e.payload));
 
   const snap = await invoke("get_snapshot");
   track = snap.track; art = snap.art;
@@ -808,6 +820,7 @@ function tick(now) {
   showLyricsInfo(snap.lyrics);
   prefillSearch();
   invoke("hotkey_problems").then(showProblems).catch(() => {});
+  invoke("google_pause").then((until) => showGooglePause(until || 0)).catch(() => {});
 
   const os = await invoke("platform").catch(() => "windows");
   document.documentElement.dataset.os = os;
