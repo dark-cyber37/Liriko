@@ -11,7 +11,7 @@ Last updated: 2026-12-23, after the update from beta.3 to 0.4.0-beta.4 was tried
 |---|---|
 | Stable | 0.3.2 (Windows + Linux) |
 | Beta | 0.4.0-beta.4 |
-| `dev` | 0.4.0, same code as beta.4 |
+| `dev` | 0.4.0, ahead of beta.4: fixes from the review |
 
 ## Current target: ship 0.4.0
 
@@ -30,6 +30,7 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 
 - **Bahasa Indonesia:** README and the whole guide.
 - **Lyrics lookup:** a failed request is no longer treated as "not found", and it is tried again by itself. A hand-picked match survives a lookup that was still running. Lyrics saved by 0.3 stay first.
+- **After beta.4, lyrics lookup:** when part of a lookup fails and only untimed lyrics are found, the next play asks again instead of waiting 12 hours.
 - **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
 - **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
 
@@ -42,7 +43,6 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 - **Going back to 0.3:** it can't read lyrics saved by 0.4 and may overwrite them. This goes in the 0.4.0 release notes.
 - **Found in the review for beta.4 (23 Dec), none serious, not fixed:**
   - Azure and Google both on: if Azure can't be reached while Google refuses, that song is not tried again by itself (`keep_asking` in `enrich.rs`). Playing it again does.
-  - If only part of an LRCLib lookup fails but something was found, it is saved as a full lookup. Lyrics without timing are then looked up again only after 12 hours (`load` in `lyrics.rs`).
   - Azure: when a long song needs two requests and the second fails, the retry sends both again. An answer that comes too late may also count against the free amount, and the retry (every 2 minutes) goes on while the song stays on screen, even paused.
   - Azure: a redirect to another server would carry the key along. No redirect was seen so far.
   - Linux: saving a new Azure key deletes the old file first, so a failed save loses both.

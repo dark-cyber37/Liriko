@@ -314,6 +314,8 @@ pub struct CacheEntry {
     /// Came from 0.3, which didn't note who chose the first match. It may be the user's
     /// pick, so refreshes add new results after it.
     pub keep_first: bool,
+    /// Part of the lookup failed, so better lyrics may have been missed.
+    pub incomplete: bool,
     pub list: Vec<Candidate>,
 }
 
@@ -374,13 +376,20 @@ fn note_empty_refresh(path: &std::path::Path, e: CacheEntry, failed: Option<Fail
     // time stays, and the next play tries again.
     if failed.is_none() {
         let _guard = PICK_LOCK.lock().unwrap();
-        save_unless_picked(path, &CacheEntry { at_ms: util::now_ms(), musixmatch, karaoke, ..e });
+        save_unless_picked(path, &CacheEntry { at_ms: util::now_ms(), musixmatch, karaoke, incomplete: false, ..e });
     }
 }
 
 /// The entry to save after a lookup found something. Earlier results stay reachable with
-/// "Next match".
-fn refreshed(old: Option<&CacheEntry>, found: Vec<Candidate>, track_sec: f64, musixmatch: bool, karaoke: bool) -> CacheEntry {
+/// "Next match". `failed` = why part of the lookup failed, if it did.
+fn refreshed(
+    old: Option<&CacheEntry>,
+    found: Vec<Candidate>,
+    failed: Option<Fail>,
+    track_sec: f64,
+    musixmatch: bool,
+    karaoke: bool,
+) -> CacheEntry {
     let saved = old.map_or(&[][..], |e| &e.list);
     let keep_first = old.is_some_and(|e| e.keep_first);
     // LEARN(human): a note "keep the first one" travels with the file. Marking it `picked`
@@ -392,7 +401,7 @@ fn refreshed(old: Option<&CacheEntry>, found: Vec<Candidate>, track_sec: f64, mu
             list.push(c.clone());
         }
     }
-    CacheEntry { at_ms: util::now_ms(), track_sec, musixmatch, karaoke, picked: false, keep_first, list }
+    CacheEntry { at_ms: util::now_ms(), track_sec, musixmatch, karaoke, picked: false, keep_first, incomplete: failed.is_some(), list }
 }
 
 /// Same recording? The cache key drops "(Live)", "(Extended Mix)" and such, so a
@@ -426,7 +435,12 @@ pub fn needs_refresh(e: &CacheEntry, age_ms: i64, mxm: bool, karaoke: bool) -> b
     if wants_words && !e.karaoke {
         return true;
     }
-    // 2) Something is missing, maybe from a timeout: retry, but not on every play.
+    // LEARN(human): a request that failed never said "no timed lyrics", so the 12 hours below
+    // don't count yet: the next play asks again. With timed lyrics saved, nothing was lost.
+    if e.incomplete && !e.has_synced() {
+        return true;
+    }
+    // 2) Something is missing although everyone answered: retry, but not on every play.
     //    No timed lines hurts most, so it retries sooner than missing word timings.
     (!e.has_synced() && age_ms > 12 * HOUR) || (wants_words && age_ms > 72 * HOUR)
 }
@@ -538,11 +552,11 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
 
     // Usually one round. Again on a timer only while lookups fail and there is nothing to show.
     let mut failures: Option<(Fail, usize)> = None;
-    let (found, karaoke, mxm) = loop {
+    let (found, failed, karaoke, mxm) = loop {
         let (karaoke, mxm) = sh.lookup_switches(); // may have changed during a wait
         let (found, failed) = lookup(&sh, &t, karaoke, mxm).await;
         if !found.is_empty() {
-            break (found, karaoke, mxm);
+            break (found, failed, karaoke, mxm);
         }
         if let Some(e) = cached {
             note_empty_refresh(&path, e, failed, mxm, karaoke);
@@ -568,7 +582,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
             return;
         }
     };
-    let entry = refreshed(cached.as_ref(), found, t.duration_sec, mxm, karaoke);
+    let entry = refreshed(cached.as_ref(), found, failed, t.duration_sec, mxm, karaoke);
     let show_first = {
         let _guard = PICK_LOCK.lock().unwrap();
         if !save_unless_picked(&path, &entry) {
@@ -1062,7 +1076,7 @@ pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Res
         g.list.clone()
     };
     let (karaoke, musixmatch) = sh.lookup_switches();
-    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, keep_first: false, list };
+    let entry = CacheEntry { at_ms: util::now_ms(), track_sec: track.duration_sec, musixmatch, karaoke, picked: true, keep_first: false, incomplete: false, list };
     write_cache(&cache_file(sh, &track), &entry);
     drop(guard);
     let (app2, sh2, id) = (app.clone(), sh.clone(), track.id.clone());
@@ -1262,7 +1276,7 @@ mod tests {
         let pick = CacheEntry { at_ms: 7, picked: true, list: vec![named("pick", true, false, 200.0)], ..Default::default() };
         write_cache(&p, &pick);
         note_empty_refresh(&p, old.clone(), None, true, true);
-        assert!(!save_unless_picked(&p, &refreshed(Some(&old), vec![named("new", true, true, 200.0)], 200.0, true, true)));
+        assert!(!save_unless_picked(&p, &refreshed(Some(&old), vec![named("new", true, true, 200.0)], None, 200.0, true, true)));
         let e = read_cache(&p).unwrap();
         assert!(e.picked && e.at_ms == 7);
         assert_eq!(names(&e), ["pick"]);
@@ -1278,7 +1292,7 @@ mod tests {
 
         let e = read_cache(&p).unwrap();
         assert!(needs_refresh(&e, 0, true, true), "still looked up again");
-        write_cache(&p, &refreshed(Some(&e), vec![named("timed", true, false, 200.0)], 200.0, true, true));
+        write_cache(&p, &refreshed(Some(&e), vec![named("timed", true, false, 200.0)], None, 200.0, true, true));
         let e = read_cache(&p).unwrap(); // 0.4 format now
         assert_eq!(names(&e), ["old", "timed", "old2"]);
 
@@ -1287,7 +1301,7 @@ mod tests {
         let e = read_cache(&p).unwrap();
         // the lookup can also return the old match again
         let better = vec![named("words", true, true, 200.0), old[0].clone()];
-        write_cache(&p, &refreshed(Some(&e), better, 200.0, true, true));
+        write_cache(&p, &refreshed(Some(&e), better, None, 200.0, true, true));
         let e = read_cache(&p).unwrap();
         assert_eq!(names(&e), ["old", "words", "timed", "old2"]);
         assert!(!e.picked);
@@ -1299,10 +1313,10 @@ mod tests {
         let e: CacheEntry = serde_json::from_str(r#"{"atMs":5,"trackSec":200.0,"list":[]}"#).unwrap();
         assert!(!e.keep_first, "0.4 files without the note");
         let e = CacheEntry { list: vec![named("old", true, false, 200.0)], ..e };
-        let e = refreshed(Some(&e), vec![named("new", true, true, 200.0)], 200.0, true, true);
+        let e = refreshed(Some(&e), vec![named("new", true, true, 200.0)], None, 200.0, true, true);
         assert_eq!(names(&e), ["new", "old"]);
         assert!(!e.keep_first);
-        assert_eq!(names(&refreshed(None, vec![named("new", true, false, 200.0)], 200.0, true, true)), ["new"]);
+        assert_eq!(names(&refreshed(None, vec![named("new", true, false, 200.0)], None, 200.0, true, true)), ["new"]);
     }
 
     #[test]
@@ -1331,6 +1345,26 @@ mod tests {
         let e = read_cache(&p).unwrap();
         assert!(e.at_ms > 5 && e.musixmatch && e.karaoke);
         assert_eq!(e.list.len(), 1, "saved lyrics are kept");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn a_partly_failed_lookup_is_repeated_on_the_next_play() {
+        let p = std::env::temp_dir().join(format!("liriko-partly-{}.json", std::process::id()));
+        let due = |e: &CacheEntry| needs_refresh(e, 0, true, true);
+        let plain = || vec![named("plain", false, false, 200.0)];
+        for why in [Fail::Offline, Fail::Refused] {
+            write_cache(&p, &refreshed(None, plain(), Some(why), 200.0, true, true));
+            assert!(due(&read_cache(&p).unwrap()), "{why:?}: ask again");
+        }
+        let partly = read_cache(&p).unwrap();
+        // everyone answered this time: back to the 12 hours, with or without a match
+        assert!(!due(&refreshed(Some(&partly), plain(), None, 200.0, true, true)));
+        note_empty_refresh(&p, partly.clone(), None, true, true);
+        assert!(!due(&read_cache(&p).unwrap()));
+        // timed lyrics are what we wanted: a failure next to them doesn't matter
+        let timed = vec![named("timed", true, false, 200.0)];
+        assert!(!due(&refreshed(Some(&partly), timed, Some(Fail::Offline), 200.0, true, true)));
         let _ = std::fs::remove_file(&p);
     }
 
