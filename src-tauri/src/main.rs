@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(windows)]
 mod azure;
+#[cfg(windows)]
 mod contrast;
 mod discord;
 mod enrich;
