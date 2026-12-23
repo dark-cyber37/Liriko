@@ -54,7 +54,27 @@ pub fn signature(texts: &[String]) -> String {
     format!("{:016x}", h)
 }
 
-const CHUNK_CHARS: usize = 1500;
+/// Most text in one request to Google, line breaks included.
+// LEARN(human): 5000, because the longest song saved so far needs about 4300: every song so far
+// fits in one request. Counted in bytes, not letters: one Hindi or Japanese letter takes 3.
+const BATCH_BYTES: usize = 5000;
+
+/// Cut the lines into as few requests as possible. A line is never cut in two.
+fn batches(lines: &[String]) -> Vec<&[String]> {
+    let mut out = Vec::new();
+    let (mut start, mut size) = (0, 0);
+    for (i, line) in lines.iter().enumerate() {
+        if i > start && size + line.len() > BATCH_BYTES {
+            out.push(&lines[start..i]);
+            (start, size) = (i, 0);
+        }
+        size += line.len() + 1;
+    }
+    if start < lines.len() {
+        out.push(&lines[start..]);
+    }
+    out
+}
 
 fn is_lyric(s: &str) -> bool {
     let t = s.trim();
@@ -397,20 +417,10 @@ async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], nee
     let mut map_roman: Vec<(String, String, bool)> = Vec::new();
     let mut google_ok = memo.trans_ok;
 
-    // 1) Google, whole song in a few requests (skipped when translation is already saved).
+    // 1) Google, the whole song in one request if it fits (skipped when translation is already saved).
     if !memo.trans_ok || (need_roman && !memo.roman_ok) {
-        let mut chunks: Vec<Vec<String>> = vec![Vec::new()];
-        let mut size = 0;
-        for u in uniq.iter() {
-            if size + u.len() > CHUNK_CHARS && !chunks.last().unwrap().is_empty() {
-                chunks.push(Vec::new());
-                size = 0;
-            }
-            size += u.len() + 1;
-            chunks.last_mut().unwrap().push(u.clone());
-        }
         let mut all_ok = true;
-        for chunk in chunks.iter().filter(|c| !c.is_empty()) {
+        for chunk in batches(&uniq) {
             let q = chunk.join("\n");
             match translate_chunk(google, http, &q).await {
                 Ok((l, t, r)) => {
@@ -541,6 +551,22 @@ mod tests {
         assert!(m.roman[0].is_some());
         assert!(m.roman[1].is_none());
         assert!(!m.complete(true));
+    }
+
+    #[test]
+    fn a_whole_song_fits_in_one_batch() {
+        let sizes = |lines: &[String]| batches(lines).iter().map(|b| b.len()).collect::<Vec<_>>();
+        // 68 Hindi lines, 4351 bytes: a little more than the longest song saved so far
+        let hindi = vec!["तुम ही देखो ना यह क्या हो".to_string(); 68];
+        let bytes = hindi.join("\n").len();
+        assert!((4300..=BATCH_BYTES).contains(&bytes), "{bytes}");
+        assert_eq!(sizes(&hindi), [68]);
+
+        assert!(sizes(&[]).is_empty(), "no lines, no request");
+        // 99 + 1 line break each: 50 lines are 4999 bytes, the 51st doesn't fit
+        assert_eq!(sizes(&vec!["a".repeat(99); 120]), [50, 50, 20]);
+        assert_eq!(sizes(&["a".repeat(4999), "".into(), "b".into()]), [2, 1], "exactly full");
+        assert_eq!(sizes(&["a".into(), "b".repeat(6000), "c".into()]), [1, 1, 1], "a huge line goes alone");
     }
 
     #[test]
