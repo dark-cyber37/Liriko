@@ -14,7 +14,7 @@ tests in CI, local crash report, and crash-safe settings.
 **0.4.0** *(in beta — `0.4.0-beta.3` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with your own key,
 lookups and translation that retry by themselves, auto-update, simpler tray menu,
 remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide, and security/accessibility hardening.
-Moved on to 0.5: offline Indian scripts, taskbar ticker, lyrics library, listening stats, and app translations.
+Moved on to 0.5: offline Indian scripts, Azure usage left, taskbar ticker, lyrics library, listening stats, and app translations.
 What is being worked on right now: [HANDOFF.md](HANDOFF.md).
 
 ## Goal
@@ -27,8 +27,8 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Azure Translator with your own key ✓ · Azure usage left |
-| **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
+| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Azure Translator with your own key ✓ |
+| **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
 | **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
@@ -92,13 +92,6 @@ Liriko updates itself, following its channel (stable / beta / dev).
 ### Simpler tray menu · S ✓ done
 Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
 
-### Azure usage left · S
-Show how much of Azure Translator's free 2 million characters a month is left, and say so before it runs out.
-- Settings: a small line under the Azure key, for example "about 1.8 million characters left this month".
-- One message over the lyrics when little is left (for example at 80% and 95%), each once a month.
-- How: every Azure answer says how many characters it cost (`X-metered-usage` header). Liriko adds them up per month on this PC.
-- Limits: the key alone can't ask Azure for the real total, so use on another PC or in another app isn't counted. Check which day the free amount starts again.
-
 ---
 
 ## 0.5 — Everyday use, part 2 + sharing
@@ -109,6 +102,13 @@ Romanization for Hindi, Telugu and other Indian scripts without going online (to
 - Steps, easiest first: 1) Telugu (letters only) → 2) Hindi/Devanagari (letters + dropping the silent final "a": कमल = *kamal*, नमस्ते = *namaste*) → 3) Tamil, Kannada, Bengali, Punjabi, Malayalam (same rules, new tables).
 - Translation still comes from Azure or Google; songs already written in Latin letters ("Hinglish") need nothing.
 - Later, optional: Mandarin word splitting so characters with several readings (多音字) read right; pinyin already works offline.
+
+### Azure usage left · S
+Show how much of Azure Translator's free 2 million characters a month is left, and say so before it runs out.
+- Settings: a small line under the Azure key, for example "about 1.8 million characters left this month".
+- One message over the lyrics when little is left (for example at 80% and 95%), each once a month.
+- How: every Azure answer says how many characters it cost (`X-metered-usage` header). Liriko adds them up per month on this PC.
+- Limits: the key alone can't ask Azure for the real total, so use on another PC or in another app isn't counted. Check which day the free amount starts again.
 
 ### Taskbar ticker · M
 A slim one-line bar docked just above the taskbar (or at the top of the screen): the current line scrolls through, word fill included.
