@@ -131,9 +131,9 @@ function fmt(el, v) {
 }
 function applyShowIf() {
   for (const row of $$("[data-show-if]")) {
-    const m = row.dataset.showIf.match(/^(\w+)(!?=)(.*)$/);
-    const val = String(settings[m[1]]);
-    const hide = m[2] === "=" ? val !== m[3] : val === m[3];
+    const m = row.dataset.showIf.match(/^([\w|]+)(!?=)(.*)$/); // "a|b=true": one of them is enough
+    const vals = m[1].split("|").map((k) => String(settings[k]));
+    const hide = !vals.some((v) => (v === m[3]) === (m[2] === "="));
     row.hidden = hide;
     row.toggleAttribute("data-hidden-by-rule", hide);
   }
@@ -149,6 +149,39 @@ function showGooglePause(until = googlePauseEnd) {
   $("#google-pause").textContent = text;
   if (text) googlePauseTimer = setTimeout(showGooglePause, googlePauseEnd - Date.now() + 500);
 }
+
+// ---------- Azure key ----------
+// The key goes to Liriko once and never comes back here: only "saved" and the region do.
+const AZURE_NOTE = $("#azure-note").textContent;
+function showAzure(note) {
+  return invoke("azure_state").then((a) => {
+    $("#azure-problem").textContent = (settings.azure && a.problem) || "";
+    $("#azure-key").placeholder = a.saved ? "Key saved" : "Key";
+    if (document.activeElement !== $("#azure-region") && !$("#azure-key").value) $("#azure-region").value = a.region;
+    $("#azure-remove").hidden = !a.saved;
+    if (note !== undefined) $("#azure-note").textContent = note || AZURE_NOTE;
+  }).catch(() => {});
+}
+$("#azure-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#azure-save");
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  try {
+    const text = await invoke("azure_save", { key: $("#azure-key").value, region: $("#azure-region").value });
+    $("#azure-key").value = "";
+    await showAzure(text);
+  } catch (err) {
+    $("#azure-note").textContent = String(err);
+  }
+  btn.disabled = false;
+  btn.textContent = "Save";
+});
+$("#azure-remove").addEventListener("click", async () => {
+  let text = "";
+  await invoke("azure_remove").catch((err) => { text = String(err); });
+  showAzure(text);
+});
 
 // ---------- Japanese dictionary ----------
 let dictBusy = false;
@@ -331,6 +364,7 @@ function fill(s) {
   }
   applyShowIf();
   showGooglePause();
+  showAzure();
   if ($("#find").value.trim()) applySearch();
   renderChips();
   renderPresets();
@@ -790,7 +824,7 @@ function tick(now) {
   const e = live ? liveElapsed() : reduceMotion ? 1.9 : (now / 1000) % LOOP;
   const idx = R.lineIndex(src, e, track?.durationSec);
   const o = {
-    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate && !!settings.google,
+    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate && !!(settings.google || settings.azure),
     valign: settings.valign || "bottom", stageLines: settings.stageLines || 5, latinFirst: !!settings.latinFirst,
   };
   if (settings.layout === "stage") pvStage.render(src, e, idx, o);
@@ -812,6 +846,7 @@ function tick(now) {
   await listen("art", (e) => { art = e.payload; showArt(); });
   await listen("hotkey_problems", (e) => showProblems(e.payload || []));
   await listen("google_pause", (e) => showGooglePause(e.payload));
+  await listen("azure_problem", () => showAzure());
 
   const snap = await invoke("get_snapshot");
   track = snap.track; art = snap.art;

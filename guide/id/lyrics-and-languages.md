@@ -56,7 +56,18 @@ Untuk menerjemahkan lirik ke bahasa Inggris, aktifkan **Google Translate** di ba
 - Mengirim baris-baris lirik ke Google untuk **terjemahan bahasa Inggris** dan romanisasi (termasuk aksara yang tidak ditangani secara offline, seperti Thai, Arab, atau Devanagari).
 - Ditandai **Unofficial** karena bukan API resmi dan bisa berhenti berfungsi.
 
-Setelah **Google Translate** aktif, dua opsi tambahan muncul di bagian **Language**:
+### Azure Translator (dengan kunci sendiri)
+
+Google kadang menolak permintaan selama berjam-jam. **Azure Translator** adalah layanan resmi Microsoft dengan paket gratis 2 juta karakter per bulan, lebih dari cukup untuk kebanyakan orang.
+
+1. Masuk ke [portal Azure](https://portal.azure.com) lalu buat resource **Translator** dengan pricing tier **Free F0**.
+2. Buka resource itu, lalu **Keys and Endpoint**. Salin **KEY 1** dan **Location/Region**.
+3. Di Liriko, aktifkan **Azure Translator** di bagian **Online sources**, tempel keduanya, lalu tekan **Save**. Liriko memeriksa kunci dengan satu terjemahan kecil.
+
+- Liriko bertanya ke Azure lebih dulu. **Google Translate** hanya ditanya jika juga aktif dan Azure tidak bisa menjawab.
+- Kunci hanya disimpan di PC-mu, dan dienkripsi di Windows. **Remove** menghapusnya.
+
+Setelah **Google Translate** atau **Azure Translator** aktif, dua opsi tambahan muncul di bagian **Language**:
 
 - **English translation**: Menyalakan atau mematikan baris terjemahan.
 - **Don't translate**: Lewati terjemahan untuk bahasa yang sudah kamu pahami. Ketik kode bahasa (misalnya `en`, `id`, `ms`) lalu tekan **Enter** untuk menambahkannya; klik **×** pada chip untuk menghapusnya.

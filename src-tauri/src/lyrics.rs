@@ -678,17 +678,18 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         }
     }
 
-    if settings.google && prior.as_ref().is_some_and(|m| m.complete(need_roman)) {
+    let sources = crate::enrich::Sources::of(&settings);
+    if sources.any() && prior.as_ref().is_some_and(|m| m.complete(need_roman)) {
         return;
     }
 
-    // Google off, or it has nothing to add: offline romanization only, nothing leaves the
-    // PC. A saved result keeps its lines; offline fills the ones it lacks.
-    let ask = settings.google
+    // No translation service on, or it has nothing to add: offline romanization only,
+    // nothing leaves the PC. A saved result keeps its lines; offline fills the ones it lacks.
+    let ask = sources.any()
         && crate::enrich::worth_asking(&texts, need_roman, settings.translate, &settings.excluded_langs, prior.as_ref());
     if !ask {
-        // The language helps the word-by-word timing, as Google's answer would have.
-        let lang = if settings.google { crate::lang::guess(&texts).map(String::from) } else { None };
+        // The language helps the word-by-word timing, as an online answer would have.
+        let lang = if sources.any() { crate::lang::guess(&texts).map(String::from) } else { None };
         if need_roman || lang.is_some() {
             let mut shown = crate::enrich::offline(&texts);
             if let Some(m) = &prior {
@@ -714,10 +715,10 @@ pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, 
         }
     }
     let mut song = OnScreen { app: &app, sh: &sh, turn, payload, memo_path, settings };
-    crate::enrich::keep_asking(&mut song, need_roman, prior).await;
+    crate::enrich::keep_asking(sources, &mut song, need_roman, prior).await;
 }
 
-/// The song `apply_candidate` put on screen, while it asks Google or waits to ask.
+/// The song `apply_candidate` put on screen, while it asks for a translation or waits to ask.
 struct OnScreen<'a> {
     app: &'a AppHandle,
     sh: &'a Shared,
@@ -738,7 +739,8 @@ impl crate::enrich::Song for OnScreen<'_> {
         self.settings = self.sh.settings.lock().unwrap().clone();
         let s = &self.settings;
         let texts: Vec<String> = self.payload.lines.iter().map(|l| l.text.clone()).collect();
-        s.google && crate::enrich::worth_asking(&texts, s.romanize || s.latin_first, s.translate, &s.excluded_langs, prior)
+        crate::enrich::Sources::of(s).any()
+            && crate::enrich::worth_asking(&texts, s.romanize || s.latin_first, s.translate, &s.excluded_langs, prior)
     }
 
     async fn ask(&mut self, prior: Option<&crate::enrich::Memo>) -> crate::enrich::Memo {
@@ -770,7 +772,7 @@ fn save_memo(path: &std::path::Path, memo: &crate::enrich::Memo) {
     }
 }
 
-/// Ask Google for what `prior` lacks, save the result, and show it if it brought news.
+/// Ask online for what `prior` lacks, save the result, and show it if it brought news.
 async fn fetch_and_show(
     app: &AppHandle,
     sh: &Shared,
@@ -781,12 +783,18 @@ async fn fetch_and_show(
     s: &crate::state::Settings,
 ) -> crate::enrich::Memo {
     let texts: Vec<String> = payload.lines.iter().map(|l| l.text.clone()).collect();
-    let memo = crate::enrich::run(&sh.http, &texts, s.romanize || s.latin_first, prior).await;
+    let memo = {
+        let want = crate::enrich::Want { roman: s.romanize || s.latin_first, translate: s.translate, excluded: &s.excluded_langs };
+        crate::enrich::Sources::of(s).run(&sh.http, &texts, &want, prior).await
+    };
     if let Some(p) = memo_path {
         save_memo(p, &memo);
     }
     if let Some(until) = crate::enrich::pause_news() {
         let _ = app.emit("google_pause", until);
+    }
+    if let Some(problem) = crate::azure::AZURE.news() {
+        let _ = app.emit("azure_problem", problem.map(|p| p.text()));
     }
     // `prior` is on screen already: don't redraw the same lines after every failed retry
     let news = prior.is_none_or(|p| p.lang != memo.lang || p.roman != memo.roman || p.trans != memo.trans);
@@ -824,7 +832,7 @@ fn show_memo(
     };
     let lang = m.lang.clone().unwrap_or_default();
     let want_trans = s.translate
-        && s.google
+        && crate::enrich::Sources::of(s).any()
         && !lang.is_empty()
         && crate::enrich::translatable(&lang, &s.excluded_langs);
     let want_roman = s.romanize || s.latin_first;

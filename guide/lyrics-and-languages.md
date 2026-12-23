@@ -56,7 +56,18 @@ To translate lyrics into English, turn on **Google Translate** under **Online so
 - Sends the lyric lines to Google for **English translation** and romanization (including scripts not handled offline, such as Thai, Arabic, or Devanagari).
 - Marked **Unofficial** because it is not an official API and may stop working.
 
-Once **Google Translate** is on, two extra options appear under **Language**:
+### Azure Translator (your own key)
+
+Google sometimes refuses requests for hours. **Azure Translator** is an official Microsoft service with a free plan of 2 million characters a month, far more than most people listen to.
+
+1. Sign in to the [Azure portal](https://portal.azure.com) and create a **Translator** resource with the pricing tier **Free F0**.
+2. Open the resource, then **Keys and Endpoint**. Copy **KEY 1** and the **Location/Region**.
+3. In Liriko, turn on **Azure Translator** under **Online sources**, paste both and press **Save**. Liriko checks the key with one tiny translation.
+
+- Liriko asks Azure first. **Google Translate** is only asked when it is on too and Azure couldn't answer.
+- The key is saved only on your PC, encrypted on Windows. **Remove** deletes it.
+
+Once **Google Translate** or **Azure Translator** is on, two extra options appear under **Language**:
 
 - **English translation**: Turns the translated line on or off.
 - **Don't translate**: Skip translation for languages you already understand. Type a language code (for example `en`, `id`, `ms`) and press **Enter** to add it; click the **×** on a chip to remove it.

@@ -96,6 +96,7 @@ Lihat [semua pintasan →](guide/id/using-liriko.md#shortcuts)
 
 - Liriko hanya mengirim judul lagu dan nama artis ke [LRCLib](https://lrclib.net) untuk mengambil lirik.
 - **Musixmatch** dan **Google Translate** **nonaktif secara bawaan** dan diberi label jelas *Unofficial* di Settings → Lyrics → Online sources. Romanisasi tetap berjalan offline tanpa keduanya.
+- **Azure Translator** juga nonaktif secara bawaan. Dengan kunci milikmu sendiri, baris-baris lirik dikirim ke Microsoft. Kunci hanya disimpan di PC-mu, dan dienkripsi di Windows.
 - Pengecekan pembaruan menanyakan versi terbaru ke GitHub; status Discord (nonaktif secara bawaan) hanya berkomunikasi dengan aplikasi desktop Discord lokal di PC kamu.
 - Pengaturan, tampilan yang kamu simpan, dan cache lirik tetap berada di PC kamu, di `%APPDATA%\app.liriko\` (Linux: `~/.local/share/app.liriko/`). Hak cipta lirik milik pemiliknya masing-masing.
 

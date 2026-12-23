@@ -24,6 +24,8 @@ pub struct Settings {
     /// Musixmatch: more lyrics and word timings. Google: online romanization + translation.
     pub musixmatch: bool,
     pub google: bool,
+    /// Azure Translator with the user's own key (the key itself is in azure.key).
+    pub azure: bool,
     pub karaoke: bool,
     pub always_on_top: bool,
     pub paused: bool,
@@ -106,6 +108,7 @@ impl Default for Settings {
             translate: true,
             musixmatch: false,
             google: false,
+            azure: false,
             karaoke: true,
             always_on_top: true,
             paused: false,

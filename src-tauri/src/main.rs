@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod azure;
 mod contrast;
 mod discord;
 mod enrich;
@@ -260,6 +261,7 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
         || old.translate != new.translate
         || old.latin_first != new.latin_first
         || old.google != new.google
+        || old.azure != new.azure
         || old.excluded_langs != new.excluded_langs
     {
         lyrics::refresh_current(app, sh);
@@ -565,6 +567,37 @@ fn google_pause() -> Option<i64> {
     enrich::pause_until()
 }
 
+/// Azure row in Settings. The key itself never goes back to a window.
+#[tauri::command]
+fn azure_state() -> serde_json::Value {
+    let a = &azure::AZURE;
+    serde_json::json!({ "saved": a.has_key(), "region": a.region(), "problem": a.problem().map(|p| p.text()) })
+}
+
+/// Check a key with one tiny translation, then keep it. A key Azure rejects is not saved.
+#[tauri::command]
+async fn azure_save(app: AppHandle, sh: State<'_, Arc<Shared>>, key: String, region: String) -> Result<String, String> {
+    let key = azure::Key::new(&key, &region)?;
+    let answer = azure::try_key(&sh.http, &key).await;
+    if answer == Err(azure::Problem::Key) {
+        return Err(azure::Problem::Key.text().into());
+    }
+    azure::save(Some(key))?;
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(match answer {
+        Ok(true) => "Saved. The key works.".into(),
+        Ok(false) => "Saved, but not checked: no connection to Azure.".into(),
+        Err(p) => format!("Saved. {}", p.text()),
+    })
+}
+
+#[tauri::command]
+fn azure_remove(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<(), String> {
+    azure::save(None)?;
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(())
+}
+
 /// Japanese dictionary row in Settings.
 #[tauri::command]
 fn dict_status() -> serde_json::Value {
@@ -705,6 +738,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             log::write("LINUX", &linux::describe());
             jadict::init(&data_dir);
+            azure::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
             let offsets = Shared::load_offsets(&data_dir);
@@ -840,6 +874,9 @@ fn main() {
             power_state,
             dict_status,
             google_pause,
+            azure_state,
+            azure_save,
+            azure_remove,
             log_error,
             update_state,
             update_check,

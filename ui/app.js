@@ -278,6 +278,7 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("art", (e) => { art = e.payload; applyArt(); });
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
   await listen("google_pause", (e) => setStatus(R.googlePauseText(e.payload), 6000));
+  await listen("azure_problem", (e) => { if (e.payload) setStatus(e.payload, 6000); });
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
   await listen("fullscreen", (e) => body.classList.toggle("fullscreen", !!e.payload));
   await listen("low_power", (e) => { lowPower = !!e.payload; body.classList.toggle("low-power", lowPower); });

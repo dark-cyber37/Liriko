@@ -112,7 +112,8 @@ cargo tauri build --target universal-apple-darwin --bundles app,dmg # macOS (rus
 | `nowplaying_mac.rs` | macOS now playing (Spotify / Music via AppleScript) |
 | `lyrics.rs` | cache, LRCLib, Musixmatch fallback, LRC / enhanced LRC / richsync parsing, offsets, search |
 | `musixmatch.rs` | Musixmatch desktop API |
-| `enrich.rs` | romanization + translation |
+| `enrich.rs` | romanization + translation: picks the service, Google requests, waits after a refusal |
+| `azure.rs` | Azure Translator with the user's own key, and the key file (`azure.key`, encrypted on Windows) |
 | `lang.rs` | guesses a song's language offline, to skip needless Google requests |
 | `hover.rs` | click-through, hide on hover, Ctrl toolbar, snap after drag, fullscreen check |
 | `screen.rs` | work area, snapping, position presets, fullscreen detection |

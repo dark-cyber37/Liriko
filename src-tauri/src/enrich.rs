@@ -1,9 +1,12 @@
-//! Romanization + English translation via Google's public translate endpoint
-//! (dt=t gives translation, dt=rm gives source transliteration for ja/ko/zh...).
+//! Romanization + English translation: Azure first (azure.rs, the user's own key), then
+//! Google's public translate endpoint (dt=t gives translation, dt=rm gives source
+//! transliteration for ja/ko/zh...).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::{LazyLock, Mutex};
+
+use crate::azure::{Azure, AZURE};
 
 /// Romanization + translation for one set of lyric lines, saved per song so a replay
 /// needs no network. `*_ok` false = something failed (rate limit, offline): retry later.
@@ -60,7 +63,7 @@ pub fn signature(texts: &[String]) -> String {
 const BATCH_BYTES: usize = 5000;
 
 /// Cut the lines into as few requests as possible. A line is never cut in two.
-fn batches(lines: &[String]) -> Vec<&[String]> {
+pub(crate) fn batches(lines: &[String]) -> Vec<&[String]> {
     let mut out = Vec::new();
     let (mut start, mut size) = (0, 0);
     for (i, line) in lines.iter().enumerate() {
@@ -112,7 +115,7 @@ fn pause_ms(n: usize) -> i64 {
 
 /// The wait after a refusal, shared by all songs. Kept in memory only.
 #[derive(Default)]
-struct Pause {
+pub(crate) struct Pause {
     until_ms: i64,
     /// Refusals since the last good answer.
     refusals: usize,
@@ -128,7 +131,7 @@ impl Pause {
 
     /// Returns the length of the new pause. None = already pausing (the refused request
     /// was sent before the pause began), which must not make the wait longer.
-    fn refused(&mut self, now: i64) -> Option<i64> {
+    pub(crate) fn refused(&mut self, now: i64) -> Option<i64> {
         if self.active(now) {
             return None;
         }
@@ -140,7 +143,7 @@ impl Pause {
     }
 
     /// When the pause ends, or None when there is none.
-    fn until(&self, now: i64) -> Option<i64> {
+    pub(crate) fn until(&self, now: i64) -> Option<i64> {
         self.active(now).then_some(self.until_ms)
     }
 
@@ -152,7 +155,7 @@ impl Pause {
         self.until(now).filter(|_| fresh)
     }
 
-    fn answered(&mut self, now: i64) {
+    pub(crate) fn answered(&mut self, now: i64) {
         if !self.active(now) {
             self.refusals = 0;
         }
@@ -160,7 +163,7 @@ impl Pause {
 }
 
 /// Where translations come from, and whether we may ask right now.
-struct Google {
+pub struct Google {
     url: String,
     pause: Mutex<Pause>,
     /// Tests put a clock here that they can move, so they need no real waiting.
@@ -180,7 +183,7 @@ pub fn pause_news() -> Option<i64> {
 }
 
 impl Google {
-    fn new(url: &str) -> Self {
+    pub(crate) fn new(url: &str) -> Self {
         Google { url: url.to_string(), pause: Mutex::default(), now: Box::new(crate::util::now_ms) }
     }
 
@@ -298,19 +301,80 @@ pub trait Song {
     async fn sleep(&mut self, ms: u64);
 }
 
-/// Ask Google for this song. While Google pauses or can't be reached, wait and ask again,
-/// for as long as the song is wanted.
-pub async fn keep_asking(song: &mut impl Song, need_roman: bool, prior: Option<Memo>) {
-    keep_asking_with(&GOOGLE, song, need_roman, prior).await
+/// What the user would see of an answer.
+pub struct Want<'a> {
+    pub roman: bool,
+    pub translate: bool,
+    /// Languages under "Don't translate".
+    pub excluded: &'a [String],
 }
 
-async fn keep_asking_with(google: &Google, song: &mut impl Song, need_roman: bool, mut prior: Option<Memo>) {
+/// The translation services that are switched on.
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    azure: Option<&'a Azure>,
+    google: Option<&'a Google>,
+}
+
+impl Sources<'static> {
+    pub fn of(s: &crate::state::Settings) -> Self {
+        Sources { azure: (s.azure && AZURE.has_key()).then(|| &*AZURE), google: s.google.then(|| &*GOOGLE) }
+    }
+}
+
+#[cfg(test)]
+impl<'a> Sources<'a> {
+    pub fn pair(azure: &'a Azure, google: &'a Google) -> Self {
+        Sources { azure: Some(azure), google: Some(google) }
+    }
+    pub fn azure_only(azure: &'a Azure) -> Self {
+        Sources { azure: Some(azure), google: None }
+    }
+}
+
+impl Sources<'_> {
+    pub fn any(&self) -> bool {
+        self.azure.is_some() || self.google.is_some()
+    }
+
+    /// How long until the first of them may be asked for this song. None = now.
+    fn wait_ms(&self, prior: Option<&Memo>) -> Option<i64> {
+        let azure = self.azure.map(|a| a.wait_ms());
+        let google = self.google.map(|g| g.wait_ms(prior));
+        // None sorts before Some: a service that is ready wins
+        azure.into_iter().chain(google).min().flatten()
+    }
+
+    /// Fill in romanization + translation for `texts`, starting from what `prior` already has.
+    /// Always returns a memo (possibly partial); never throws away earlier results.
+    pub async fn run(&self, http: &reqwest::Client, texts: &[String], want: &Want<'_>, prior: Option<&Memo>) -> Memo {
+        let google = self.google.filter(|g| g.wait_ms(prior).is_none());
+        let mut memo = None;
+        if let Some(azure) = self.azure.filter(|a| a.wait_ms().is_none()) {
+            let m = azure.run(http, texts, want, prior).await;
+            // LEARN(human): Azure goes first because it is the official one, with the user's own
+            // key. Google only gets the song when Azure left something open.
+            if m.complete(want.roman) || !worth_asking(texts, want.roman, want.translate, want.excluded, Some(&m)) {
+                return m;
+            }
+            memo = Some(m);
+        }
+        match google {
+            Some(g) => run_with(g, http, texts, want.roman, memo.as_ref().or(prior)).await,
+            None => memo.unwrap_or_else(|| begin(texts, prior)),
+        }
+    }
+}
+
+/// Ask for this song's translation. While every service pauses or can't be reached, wait and
+/// ask again, for as long as the song is wanted.
+pub async fn keep_asking(sources: Sources<'_>, song: &mut impl Song, need_roman: bool, mut prior: Option<Memo>) {
     const STEP_MS: i64 = 15 * 1000;
     let mut offline_tries = 0;
     loop {
         // LEARN(human): don't sleep the whole pause in one go. Short naps with a look at the
         // clock notice a new song soon, and still end on time if the PC slept meanwhile.
-        while let Some(left) = google.wait_ms(prior.as_ref()) {
+        while let Some(left) = sources.wait_ms(prior.as_ref()) {
             song.sleep(left.min(STEP_MS) as u64).await;
             if !song.wanted(prior.as_ref()) {
                 return;
@@ -320,7 +384,7 @@ async fn keep_asking_with(google: &Google, song: &mut impl Song, need_roman: boo
         if memo.complete(need_roman) {
             return;
         }
-        if google.paused() {
+        if sources.wait_ms(prior.as_ref()).is_some() {
             offline_tries = 0; // refused: the wait above lasts until this pause ends
         } else if memo.offline {
             song.sleep(crate::lyrics::retry_wait_secs(offline_tries) * 1000).await;
@@ -377,13 +441,8 @@ pub fn worth_asking(texts: &[String], need_roman: bool, translate: bool, exclude
 /// Most lines we look up one by one per song (keeps request count sane).
 const MAX_SINGLE_LOOKUPS: usize = 60;
 
-/// Fill in romanization + translation for `texts`, starting from what `prior` already has.
-/// Always returns a memo (possibly partial); never throws away earlier results.
-pub async fn run(http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
-    run_with(&GOOGLE, http, texts, need_roman, prior).await
-}
-
-async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
+/// The memo to fill in: a copy of `prior` when it is for the same lines, else an empty one.
+pub(crate) fn begin(texts: &[String], prior: Option<&Memo>) -> Memo {
     let n = texts.len();
     let sig = signature(texts);
     let prior = prior.filter(|m| m.sig == sig && m.roman.len() == n && m.trans.len() == n);
@@ -396,12 +455,13 @@ async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], nee
     if memo.roman_firm.len() != n {
         memo.roman_firm = vec![false; n];
     }
-    memo.at_ms = (google.now)();
     memo.offline = false; // `prior` may carry the last run's answer
-    let mut fails: Vec<Fail> = Vec::new();
     memo.texts = texts.iter().map(|t| t.trim().to_string()).collect();
+    memo
+}
 
-    // Unique lyric lines only (choruses repeat a lot).
+/// Unique lyric lines only (choruses repeat a lot).
+pub(crate) fn uniq_lines(texts: &[String]) -> Vec<String> {
     let mut uniq: Vec<String> = Vec::new();
     for t in texts {
         let t = t.trim().to_string();
@@ -409,6 +469,14 @@ async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], nee
             uniq.push(t);
         }
     }
+    uniq
+}
+
+async fn run_with(google: &Google, http: &reqwest::Client, texts: &[String], need_roman: bool, prior: Option<&Memo>) -> Memo {
+    let mut memo = begin(texts, prior);
+    memo.at_ms = (google.now)();
+    let mut fails: Vec<Fail> = Vec::new();
+    let uniq = uniq_lines(texts);
     let idx_of = |line: &str| texts.iter().position(|t| t.trim() == line);
     let firm = |m: &Memo, line: &str| idx_of(line).is_some_and(|i| m.roman_firm[i] && m.roman[i].is_some());
 
@@ -612,11 +680,11 @@ mod tests {
         let dead = reqwest::Proxy::all("http://127.0.0.1:1").unwrap();
         let http = reqwest::Client::builder().proxy(dead).build().unwrap();
         let texts = vec!["तुम ही देखो ना".to_string()];
-        let failed = tauri::async_runtime::block_on(run(&http, &texts, true, None));
+        let failed = tauri::async_runtime::block_on(run_with(&Google::new("http://127.0.0.1:1/"), &http, &texts, true, None));
         assert!(failed.offline && !failed.trans_ok);
 
         let prior = Memo { trans_ok: true, ..failed };
-        let next = tauri::async_runtime::block_on(run(&http, &texts, false, Some(&prior)));
+        let next = tauri::async_runtime::block_on(run_with(&Google::new("http://127.0.0.1:1/"), &http, &texts, false, Some(&prior)));
         assert!(!next.offline, "nothing failed this time: the old flag must not stick");
     }
 
@@ -689,7 +757,7 @@ mod tests {
             self.clock.load(std::sync::atomic::Ordering::SeqCst)
         }
         fn play(&mut self, prior: Option<Memo>) {
-            tauri::async_runtime::block_on(keep_asking_with(self.google, self, true, prior));
+            tauri::async_runtime::block_on(keep_asking(Sources { azure: None, google: Some(self.google) }, self, true, prior));
         }
     }
 

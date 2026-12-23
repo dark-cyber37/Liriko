@@ -96,6 +96,7 @@ See [all shortcuts →](guide/using-liriko.md#shortcuts)
 
 - Liriko sends only the song title and artist to [LRCLib](https://lrclib.net) to fetch lyrics.
 - **Musixmatch** and **Google Translate** are **off by default** and clearly marked *Unofficial* in Settings → Lyrics → Online sources. Romanization works offline without them.
+- **Azure Translator** is also off by default. With your own key, it sends the lyric lines to Microsoft. The key is saved only on your PC, encrypted on Windows.
 - Update checks ask GitHub for the newest version; Discord status (off by default) talks only to the local Discord desktop app.
 - Settings, saved looks, and cached lyrics stay on your PC in `%APPDATA%\app.liriko\` (Linux: `~/.local/share/app.liriko/`). Lyrics belong to their respective owners.
 
