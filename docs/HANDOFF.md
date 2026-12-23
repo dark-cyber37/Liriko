@@ -3,22 +3,22 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-23, after `6bed779` on `dev`.
+Last updated: 2026-12-23, after the release of 0.4.0-beta.4 (`b7fb4dc`).
 
 ## Now
 
 | | |
 |---|---|
 | Stable | 0.3.2 (Windows + Linux) |
-| Beta | 0.4.0-beta.3 |
-| `dev` | 0.4.0, ahead of beta.3: lookup and translation fixes, Azure Translator |
+| Beta | 0.4.0-beta.4 |
+| `dev` | 0.4.0, same code as beta.4 |
 
 ## Current target: ship 0.4.0
 
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | Try Azure with a real key | One Hindi and one Japanese song show an English translation, and the Hindi song shows Latin letters | done (23 Dec) |
-| 2 | Release 0.4.0-beta.4 | Build is green, and beta.3 offers and installs it from Settings → Window | open |
+| 2 | Release 0.4.0-beta.4 | Build is green, and beta.3 offers and installs it from Settings → Window | released (23 Dec), install test open |
 | 3 | Bug sweep on beta.4 | The checklist in ROADMAP.md is ticked after a few days of use | open |
 | 4 | Release 0.4.0 | Highlights are in `.github/release-notes/v0.4.0.md`, 0.3.2 offers the update | open |
 
