@@ -28,6 +28,10 @@ pub struct Memo {
     /// The last run failed because Google couldn't be reached, not because it refused.
     #[serde(default)]
     pub offline: bool,
+    /// In the last run Azure couldn't be reached and Google refused. Not saved: it only
+    /// keeps the song on screen asking.
+    #[serde(skip)]
+    pub azure_down: bool,
 }
 
 impl Memo {
@@ -360,7 +364,14 @@ impl Sources<'_> {
             memo = Some(m);
         }
         match google {
-            Some(g) => run_with(g, http, texts, want.roman, memo.as_ref().or(prior)).await,
+            Some(g) => {
+                let azure_down = memo.as_ref().is_some_and(|m| m.offline);
+                let mut m = run_with(g, http, texts, want.roman, memo.as_ref().or(prior)).await;
+                // LEARN(human): the memo has room for one reason, and Google's "no" replaced
+                // Azure's "no connection". This keeps the second reason, so Azure gets another try.
+                m.azure_down = azure_down && g.paused();
+                m
+            }
             None => memo.unwrap_or_else(|| begin(texts, prior)),
         }
     }
@@ -386,7 +397,7 @@ pub async fn keep_asking(sources: Sources<'_>, song: &mut impl Song, need_roman:
         }
         if sources.wait_ms(prior.as_ref()).is_some() {
             offline_tries = 0; // refused: the wait above lasts until this pause ends
-        } else if memo.offline {
+        } else if memo.offline || memo.azure_down {
             song.sleep(crate::lyrics::retry_wait_secs(offline_tries) * 1000).await;
             offline_tries += 1;
             if !song.wanted(Some(&memo)) {
@@ -456,6 +467,7 @@ pub(crate) fn begin(texts: &[String], prior: Option<&Memo>) -> Memo {
         memo.roman_firm = vec![false; n];
     }
     memo.offline = false; // `prior` may carry the last run's answer
+    memo.azure_down = false;
     memo.texts = texts.iter().map(|t| t.trim().to_string()).collect();
     memo
 }
@@ -689,7 +701,8 @@ mod tests {
     }
 
     /// A local server that answers request after request: `replies` in order, then the last
-    /// one again. Returns its address and a counter of the requests it got.
+    /// one again. `HANGS_UP` closes the connection without an answer, like a dropped network.
+    /// Returns its address and a counter of the requests it got.
     fn fake_google(replies: &[(&'static str, &'static str)]) -> (Google, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         use std::io::{Read, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -702,6 +715,9 @@ mod tests {
                 let n = seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let (status, body) = replies[n.min(replies.len() - 1)];
                 let _ = c.read(&mut [0; 16384]);
+                if status.is_empty() {
+                    continue;
+                }
                 let _ = write!(c, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             }
         });
@@ -709,6 +725,7 @@ mod tests {
     }
 
     const NO: (&str, &str) = ("429 Too Many Requests", "");
+    const HANGS_UP: (&str, &str) = ("", "");
 
     fn song(google: &Google, texts: &[&str], prior: Option<&Memo>) -> Memo {
         let http = reqwest::Client::builder().no_proxy().build().unwrap();
@@ -740,6 +757,7 @@ mod tests {
 
     /// A song in front of a fake Google, with a clock that only moves when it sleeps.
     struct Playing<'a> {
+        azure: Option<&'a Azure>,
         google: &'a Google,
         clock: std::sync::Arc<std::sync::atomic::AtomicI64>,
         /// Another song starts at this time.
@@ -752,12 +770,15 @@ mod tests {
         messages: usize,
     }
 
-    impl Playing<'_> {
+    impl<'a> Playing<'a> {
+        fn sources(&self) -> Sources<'a> {
+            Sources { azure: self.azure, google: Some(self.google) }
+        }
         fn now(&self) -> i64 {
             self.clock.load(std::sync::atomic::Ordering::SeqCst)
         }
         fn play(&mut self, prior: Option<Memo>) {
-            tauri::async_runtime::block_on(keep_asking(Sources { azure: None, google: Some(self.google) }, self, true, prior));
+            tauri::async_runtime::block_on(keep_asking(self.sources(), self, true, prior));
         }
     }
 
@@ -772,7 +793,8 @@ mod tests {
         async fn ask(&mut self, prior: Option<&Memo>) -> Memo {
             self.asked_at.push(self.now() - T0);
             let http = reqwest::Client::builder().no_proxy().build().unwrap();
-            let memo = run_with(self.google, &http, &[LINE.to_string()], true, prior).await;
+            let want = Want { roman: true, translate: true, excluded: &[] };
+            let memo = self.sources().run(&http, &[LINE.to_string()], &want, prior).await;
             self.messages += self.google.pause.lock().unwrap().news(self.now()).is_some() as usize;
             self.memo = Some(memo.clone());
             memo
@@ -790,7 +812,7 @@ mod tests {
         let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(T0));
         let c = clock.clone();
         google.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
-        f(&mut Playing { google: &google, clock, leaves_at: i64::MAX, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 });
+        f(&mut Playing { azure: None, google: &google, clock, leaves_at: i64::MAX, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 });
         count.load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -869,10 +891,47 @@ mod tests {
             let mut dead = Google::new("http://127.0.0.1:1/");
             let c = s.clock.clone();
             dead.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
-            let mut s = Playing { google: &dead, clock: s.clock.clone(), leaves_at: T0 + 20_000, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
+            let mut s = Playing { azure: None, google: &dead, clock: s.clock.clone(), leaves_at: T0 + 20_000, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
             s.play(None);
             assert_eq!(s.asked_at, [0, 15_000]);
         });
+    }
+
+    /// Plays a song with Google and Azure on; returns when it asked, the requests that got to
+    /// Google, and the English.
+    fn play_both(azure: &[(&'static str, &'static str)], google: &[(&'static str, &'static str)]) -> (Vec<i64>, usize, Option<String>) {
+        let (server, _) = fake_google(azure);
+        let azure = Azure::new(&server.url);
+        azure.set_key(crate::azure::Key::new("0000test0000test0000test0000test", "").ok()); // not a real key
+        let mut end = (vec![], None);
+        let sent = play_with(google, |s| {
+            let clock = s.clock.clone();
+            let leaves_at = T0 + 60 * MIN_MS; // so a test that fails still ends
+            let mut s = Playing { azure: Some(&azure), google: s.google, clock, leaves_at, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
+            s.play(None);
+            end = (s.asked_at, s.memo.unwrap().trans[0].clone());
+        });
+        (end.0, sent, end.1)
+    }
+
+    #[test]
+    fn azure_is_tried_again_while_google_refuses() {
+        let english = ("200 OK", r#"[{"detectedLanguage":{"language":"hi"},"translations":[{"text":"Come on"}]}]"#);
+        let latin = ("200 OK", r#"[{"text":"aao"}]"#);
+        let (asked_at, sent, got) = play_both(&[HANGS_UP, HANGS_UP, english, latin], &[NO]);
+        assert_eq!(asked_at, [0, 15_000, 45_000]);
+        assert_eq!(sent, 1, "Google is left alone during its pause");
+        assert_eq!(got.as_deref(), Some("Come on"));
+    }
+
+    #[test]
+    fn google_gets_another_turn_when_azure_stays_away() {
+        let (asked_at, sent, got) = play_both(&[HANGS_UP], &[NO, YES]);
+        assert_eq!(asked_at, [0, 15_000, 45_000, 105_000, 225_000, 345_000], "the pause ends at 300 s");
+        assert_eq!((sent, got.as_deref()), (2, Some("Come")));
+        // an unusable answer is still not asked for again
+        let (asked_at, sent, _) = play_both(&[HANGS_UP], &[("200 OK", "<html>")]);
+        assert_eq!((asked_at.len(), sent), (1, 1));
     }
 
     #[test]
