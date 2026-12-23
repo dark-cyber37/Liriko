@@ -11,9 +11,11 @@ editable shortcuts, tap sync, release channels.
 **0.3.0 / 0.3.1 / 0.3.2** (stable; 0.3.2 added Linux): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
 tests in CI, local crash report, and crash-safe settings.
-**0.4.0** *(in beta — `0.4.0-beta.3` out)*: opt-in unofficial sources (Musixmatch & Google Translate), auto-update, simpler tray menu,
+**0.4.0** *(in beta — `0.4.0-beta.3` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with your own key,
+lookups and translation that retry by themselves, auto-update, simpler tray menu,
 remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide, and security/accessibility hardening.
-Still ahead for 0.4: offline Indian scripts, taskbar ticker, lyrics library, listening stats, and app translations.
+Moved on to 0.5: offline Indian scripts, taskbar ticker, lyrics library, listening stats, and app translations.
+What is being worked on right now: [HANDOFF.md](HANDOFF.md).
 
 ## Goal
 
@@ -25,16 +27,16 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations |
-| **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
+| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Azure Translator with your own key ✓ · Azure usage left |
+| **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
 | **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
 | **1.0** | Public launch | Opt-in unofficial sources · Microsoft Store · winget · privacy page · website + demo |
-| any time | Platforms | macOS release builds |
+| any time | Platforms | Linux ✓ (0.3.2, needs testers) · macOS release builds · Android app |
 
 Shared building blocks are built once and reused:
-- **Lyrics library** (0.4) → listening stats, quote images, learn mode.
+- **Lyrics library** (0.5) → listening stats, quote images, learn mode.
 - **Local lyrics server** (0.5) → OBS overlay, second screen, later a phone remote.
 - **Lyrics editor** (0.6) → LRCLib sharing, reviewing AI results in 0.8.
 - **Japanese dictionary** (0.7) → furigana, kanji romaji offline, word meanings, learn mode.
@@ -87,6 +89,27 @@ Liriko updates itself, following its channel (stable / beta / dev).
 - Needs: an update signing key (kept in GitHub secrets), a "Check for updates" row in Settings.
 - Risk: dev builds update often; make "ask before installing" the default.
 
+### Simpler tray menu · S ✓ done
+Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
+
+### Azure usage left · S
+Show how much of Azure Translator's free 2 million characters a month is left, and say so before it runs out.
+- Settings: a small line under the Azure key, for example "about 1.8 million characters left this month".
+- One message over the lyrics when little is left (for example at 80% and 95%), each once a month.
+- How: every Azure answer says how many characters it cost (`X-metered-usage` header). Liriko adds them up per month on this PC.
+- Limits: the key alone can't ask Azure for the real total, so use on another PC or in another app isn't counted. Check which day the free amount starts again.
+
+---
+
+## 0.5 — Everyday use, part 2 + sharing
+
+### Offline Indian scripts · S–M
+Romanization for Hindi, Telugu and other Indian scripts without going online (today they only get Latin letters from Azure or Google).
+- No dictionary or download: these scripts are written as they sound, so a table of letters + a few rules is enough.
+- Steps, easiest first: 1) Telugu (letters only) → 2) Hindi/Devanagari (letters + dropping the silent final "a": कमल = *kamal*, नमस्ते = *namaste*) → 3) Tamil, Kannada, Bengali, Punjabi, Malayalam (same rules, new tables).
+- Translation still comes from Azure or Google; songs already written in Latin letters ("Hinglish") need nothing.
+- Later, optional: Mandarin word splitting so characters with several readings (多音字) read right; pinyin already works offline.
+
 ### Taskbar ticker · M
 A slim one-line bar docked just above the taskbar (or at the top of the screen): the current line scrolls through, word fill included.
 - A third layout next to Classic and Karaoke stage, with its own size and position memory.
@@ -104,31 +127,10 @@ Liriko remembers what played.
 - Weekly and yearly view; export as an image.
 - Depends on: lyrics library. Local only.
 
-### Simpler tray menu · S ✓ done
-Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
-
-### Offline Indian scripts · S–M
-Romanization for Hindi, Telugu and other Indian scripts without Google (today they only get Latin letters when Google answers).
-- No dictionary or download: these scripts are written as they sound, so a table of letters + a few rules is enough.
-- Steps, easiest first: 1) Telugu (letters only) → 2) Hindi/Devanagari (letters + dropping the silent final "a": कमल = *kamal*, नमस्ते = *namaste*) → 3) Tamil, Kannada, Bengali, Punjabi, Malayalam (same rules, new tables).
-- Translation still comes from Google; songs already written in Latin letters ("Hinglish") need nothing.
-- Later, optional: Mandarin word splitting so characters with several readings (多音字) read right; pinyin already works offline.
-
-### Azure usage left · S
-Show how much of Azure Translator's free 2 million characters a month is left, and say so before it runs out.
-- Settings: a small line under the Azure key, for example "about 1.8 million characters left this month".
-- One message over the lyrics when little is left (for example at 80% and 95%), each once a month.
-- How: every Azure answer says how many characters it cost (`X-metered-usage` header). Liriko adds them up per month on this PC.
-- Limits: the key alone can't ask Azure for the real total, so use on another PC or in another app isn't counted. Check which day the free amount starts again.
-
 ### App translations · M
 Liriko's own interface in more languages: Bahasa Indonesia, Japanese first, then community-contributed.
 - Strings moved to JSON files per language; Rust (tray, messages) and the web UI share them.
 - Language follows Windows, with a choice in Settings.
-
----
-
-## 0.5 — Sharing
 
 ### Local lyrics server: OBS overlay + second screen · M
 A small HTTP + WebSocket server on `127.0.0.1` (LAN optional) that serves the same renderer.
@@ -216,7 +218,7 @@ When no source has lyrics: transcribe the vocals locally (Whisper-family model, 
 Musixmatch (desktop token) and Google Translate are not public APIs and can break or be blocked.
 - Public builds start with LRCLib + offline romanization only.
 - Settings switch per source, marked "Unofficial, may stop working".
-- Add official translation choices: DeepL Free with the user's own key; later a local model (0.8 model manager).
+- Official translation choices: Azure Translator with the user's own key ✓ (0.4); DeepL Free with the user's own key; later a local model (0.8 model manager).
 
 ### Microsoft Store · M
 - Package as MSIX; the Store signs it, so Windows shows no "unknown publisher" warning. Publisher name: **dark-cyber37**.
@@ -244,6 +246,13 @@ The code already supports macOS (Spotify and Music). Missing: reliable builds an
 ### Linux version · M · released in 0.3.2, needs testers
 - Done: MPRIS now playing, overlay on X11 and XWayland, tray, autostart, AppImage + .deb, in-app updates. See `guide/linux.md`.
 - Later: global shortcuts through the Wayland portal (GlobalShortcuts), layer-shell overlay for KDE/Sway, smart contrast, ARM and Flatpak builds.
+
+### Android app · L
+Floating lyrics on Android phones, sharing the lyrics engine and renderer with the desktop app.
+- Reused: Rust lyrics lookup, cache, romanization, Japanese dictionary and translation; the HTML/JS renderer and themes. Tauri 2 can build for Android.
+- New, in Kotlin: now playing through a notification listener (needs notification access), a floating overlay service with a WebView ("Display over other apps"), and a notification with controls instead of the tray.
+- Not on Android: global hotkeys, hover-hide, smart contrast, the in-app updater (Google Play updates it).
+- Steps, easiest first: shared core builds for Android → now playing → full-screen lyrics → floating overlay → Play release.
 
 ## Ideas parking lot
 Anything new goes here first, then into a milestone.

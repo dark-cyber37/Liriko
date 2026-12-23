@@ -1,0 +1,52 @@
+# Handoff
+
+> The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
+> Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Last updated: 2026-12-23, at `58f5b65` on `dev`.
+
+## Now
+
+| | |
+|---|---|
+| Stable | 0.3.2 (Windows + Linux) |
+| Beta | 0.4.0-beta.3 |
+| `dev` | 0.4.0, ahead of beta.3: lookup and translation fixes, Azure Translator |
+
+## Current target: ship 0.4.0
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 1 | Try Azure with a real key | One Hindi and one Japanese song show an English translation, and the Hindi song shows Latin letters | Hindi done (23 Dec), Japanese open |
+| 2 | Release 0.4.0-beta.4 | Build is green, and beta.3 offers and installs it from Settings → Window | open |
+| 3 | Bug sweep on beta.4 | The checklist in ROADMAP.md is ticked after a few days of use | open |
+| 4 | Release 0.4.0 | Highlights are in `.github/release-notes/v0.4.0.md`, 0.3.2 offers the update | open |
+
+Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
+
+**To decide:** does "Azure usage left" go into 0.4.0, or move to 0.5?
+
+**After that:** offline Indian scripts (0.5), Telugu first.
+
+## Done since beta.3
+
+- **Linux version:** released from `main` as 0.3.2, then merged into `dev`.
+- **Bahasa Indonesia:** README and the whole guide.
+- **Lyrics lookup:** a failed request is no longer treated as "not found", and it is tried again by itself. A hand-picked match survives a lookup that was still running. Lyrics saved by 0.3 stay first.
+- **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
+- **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
+
+## Known gaps
+
+- **Azure:** tried with a real key on Windows with Hindi only. A refusal, a used-up free amount and the switch to Google are tested with a stand-in server only. It uses API v3.0; Microsoft has a newer version with another format (2026-06-06), no end date for v3.0 found.
+- **Google:** real Google refused nearly every request on 23 Dec. The 5-minute pause was seen working against it; the translation that follows a pause was only tested with a stand-in, and the real 15 and 60 minute waits were never sat through. A long song in one request has not been answered by real Google yet. The pause is forgotten on restart.
+- **Not tried live:** a hand pick surviving a late lookup, 0.3 lyrics staying first, a finished translation after reconnecting.
+- **Linux:** the lookup, Google and Azure work was never run there, only built and unit-tested by GitHub. GNOME, KDE and NVIDIA machines still need testers.
+- **Going back to 0.3:** it can't read lyrics saved by 0.4 and may overwrite them. This goes in the 0.4.0 release notes.
+- **Language guess:** Indonesian, Malay and Hindi (in either script) are not recognised offline, so those songs are sent once even when the language is under "Don't translate".
+
+## Decisions
+
+- 22 Dec: lyrics saved by 0.3 stay first after an update; better matches are added after them. Those songs don't get word timings by themselves.
+- 23 Dec: Azure with the user's own key is the official way to translate; Google stays as an unofficial fallback.
+- 23 Dec: unfinished 0.4 features move to 0.5 instead of holding the release.

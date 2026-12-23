@@ -19,20 +19,14 @@ One feature at a time, in small steps:
 2. **Split it into steps**, ordered easiest → hardest. Each step works on its own and can be tested by itself.
 3. **Build one step → test it → commit.** Only then start the next step.
 
-No step adds several unrelated things at once. The current target and its steps are listed below; update the list as steps finish.
+No step adds several unrelated things at once. The current target and its steps are in [HANDOFF.md](HANDOFF.md); update it as steps finish.
 
-### Current target: User guide (0.3)
+### Current target
 
-Markdown pages in `guide/` (kept on `main` by promote), written for the version on this branch; linked from the README.
+The current target, its steps and the known gaps are in [HANDOFF.md](HANDOFF.md). Update that file after each step.
 
-| # | Step | Size | Status |
-|---|---|---|---|
-| 1 | Guide home + Getting started; README: 0.3 features, link to the guide | S | done |
-| 2 | Using Liriko: tray, Ctrl-hover toolbar, all shortcuts | S | built, reviewing |
-| 3 | Look & Theme | S | |
-| 4 | Lyrics & languages: sources, wrong lyrics, timing, romaji, dictionary, translation | M | |
-| 5 | Window & more (monitors, fullscreen, updates, Discord, battery) + Troubleshooting | M | |
-| 6 | Screenshots on each page | S | |
+### Done: User guide (0.4)
+Seven pages plus a Linux page in `guide/`, in English and Bahasa Indonesia (`guide/id`), linked from both READMEs.
 
 ### Done: Linux version (0.3.2 and 0.4)
 MPRIS now playing, X11 overlay (XWayland on Wayland), tray over D-Bus, command-line actions for Wayland shortcuts, AppImage + .deb with in-app updates. Left: try it on real GNOME, KDE and NVIDIA machines.
