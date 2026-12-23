@@ -11,7 +11,7 @@ editable shortcuts, tap sync, release channels.
 **0.3.0 / 0.3.1 / 0.3.2** (stable; 0.3.2 added Linux): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
 tests in CI, local crash report, and crash-safe settings.
-**0.4.0** *(in beta — `0.4.0-beta.3` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with your own key,
+**0.4.0** *(in beta — `0.4.0-beta.4` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with your own key,
 lookups and translation that retry by themselves, auto-update, simpler tray menu,
 remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide, and security/accessibility hardening.
 Moved on to 0.5: offline Indian scripts, Azure usage left, taskbar ticker, lyrics library, listening stats, and app translations.
