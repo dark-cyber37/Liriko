@@ -25,7 +25,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Offline Indian scripts · Taskbar ticker · Lyrics library · Listening stats · App translations |
+| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations |
 | **0.5** | Sharing | Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
@@ -113,6 +113,13 @@ Romanization for Hindi, Telugu and other Indian scripts without Google (today th
 - Steps, easiest first: 1) Telugu (letters only) → 2) Hindi/Devanagari (letters + dropping the silent final "a": कमल = *kamal*, नमस्ते = *namaste*) → 3) Tamil, Kannada, Bengali, Punjabi, Malayalam (same rules, new tables).
 - Translation still comes from Google; songs already written in Latin letters ("Hinglish") need nothing.
 - Later, optional: Mandarin word splitting so characters with several readings (多音字) read right; pinyin already works offline.
+
+### Azure usage left · S
+Show how much of Azure Translator's free 2 million characters a month is left, and say so before it runs out.
+- Settings: a small line under the Azure key, for example "about 1.8 million characters left this month".
+- One message over the lyrics when little is left (for example at 80% and 95%), each once a month.
+- How: every Azure answer says how many characters it cost (`X-metered-usage` header). Liriko adds them up per month on this PC.
+- Limits: the key alone can't ask Azure for the real total, so use on another PC or in another app isn't counted. Check which day the free amount starts again.
 
 ### App translations · M
 Liriko's own interface in more languages: Bahasa Indonesia, Japanese first, then community-contributed.
