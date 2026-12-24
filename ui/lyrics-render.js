@@ -425,5 +425,8 @@
     return `Google Translate refused. Next try after ${at}.`;
   }
 
-  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame, sylCount, googlePauseText };
+  // The lookup failed. Liriko keeps trying, so this is not "no lyrics found".
+  const TRYING_TEXT = "Can't reach the lyrics services. Trying again by itself.";
+
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame, sylCount, googlePauseText, TRYING_TEXT };
 })();

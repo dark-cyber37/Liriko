@@ -489,6 +489,19 @@ fn count_failure(last: Option<(Fail, usize)>, why: Fail) -> (Fail, usize) {
     }
 }
 
+/// Does a lookup without lyrics change the message on screen? The first one does, and so does
+/// a real "not found" after failures. One more failure doesn't: "trying again" is still true.
+fn is_news(failures: Option<(Fail, usize)>, failed: Option<Fail>) -> bool {
+    failures.is_none() || failed.is_none()
+}
+
+/// The status of a song without lyrics.
+fn empty_status(trying: bool) -> &'static str {
+    // LEARN(human): "we couldn't ask" and "there are none" look the same on screen, but only
+    // one of them can still change by itself. So each gets a name of its own.
+    if trying { "trying" } else { "none" }
+}
+
 /// Is this lookup still needed? Not after a newer `load`, on another song, or once the song
 /// has lyrics (found, or picked with Search yourself).
 fn still_wanted(newest: bool, playing: Option<&str>, on_hand: &crate::state::Candidates, track_id: &str) -> bool {
@@ -521,6 +534,7 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
         if g.track_id == t.id {
             g.list.clear();
             g.index = 0;
+            g.trying = false;
         }
     }
     emit_lyrics(
@@ -562,17 +576,17 @@ pub async fn load(app: AppHandle, sh: Arc<Shared>, t: Track) {
             note_empty_refresh(&path, e, failed, mxm, karaoke);
             return;
         }
+        let news = is_news(failures, failed);
         {
             let _guard = PICK_LOCK.lock().unwrap();
             if !keep_looking(&sh, turn, &t.id) {
                 return;
             }
-            if failures.is_none() {
-                set_candidates(&sh, &t.id, Vec::new(), 0);
+            if news && set_candidates(&sh, &t.id, Vec::new(), 0) {
+                sh.candidates.lock().unwrap().trying = failed.is_some();
             }
         }
-        if failures.is_none() {
-            // Shows "no lyrics". Once is enough: it stays up during the retries.
+        if news {
             apply_candidate(app.clone(), sh.clone(), t.id.clone(), 0).await;
         }
         let Some(why) = failed else { return }; // a real "not found"
@@ -623,6 +637,7 @@ fn set_candidates(sh: &Shared, track_id: &str, list: Vec<Candidate>, index: usiz
     g.track_id = track_id.to_string();
     g.list = list;
     g.index = index;
+    g.trying = false;
     true
 }
 
@@ -642,19 +657,19 @@ fn wants_enrichment(s: &crate::state::Settings) -> bool {
 static APPLY_TURN: AtomicU64 = AtomicU64::new(0);
 
 pub async fn apply_candidate(app: AppHandle, sh: Arc<Shared>, track_id: String, idx: usize) {
-    let (picked, turn) = {
+    let (picked, turn, trying) = {
         let g = sh.candidates.lock().unwrap();
         if g.track_id != track_id {
             return;
         }
         let turn = APPLY_TURN.fetch_add(1, Ordering::SeqCst) + 1;
-        (g.list.get(idx).cloned().map(|c| (c, g.list.len())), turn)
+        (g.list.get(idx).cloned().map(|c| (c, g.list.len())), turn, g.trying)
     };
     let Some((cand, count)) = picked else {
         emit_lyrics(
             &app,
             &sh,
-            LyricsPayload { track_id, status: "none".into(), ..Default::default() },
+            LyricsPayload { track_id, status: empty_status(trying).into(), ..Default::default() },
         );
         return;
     };
@@ -1205,7 +1220,7 @@ mod tests {
     #[test]
     fn looking_stops_when_no_longer_needed() {
         use crate::state::Candidates;
-        let on_hand = |id: &str, list| Candidates { track_id: id.into(), list, index: 0 };
+        let on_hand = |id: &str, list| Candidates { track_id: id.into(), list, ..Default::default() };
         let none = on_hand("s", vec![]);
         assert!(still_wanted(true, Some("s"), &none, "s"));
         assert!(still_wanted(true, Some("s"), &on_hand("before", vec![cand(true, false, 200.0)]), "s"), "last song's lyrics");
@@ -1213,6 +1228,16 @@ mod tests {
         assert!(!still_wanted(true, Some("t"), &none, "s"), "another song");
         assert!(!still_wanted(true, None, &none, "s"), "nothing playing");
         assert!(!still_wanted(false, Some("s"), &none, "s"), "song left and reopened: the newer load goes on");
+    }
+
+    #[test]
+    fn a_failed_lookup_is_not_shown_as_no_lyrics() {
+        assert_eq!((empty_status(true), empty_status(false)), ("trying", "none"));
+        let failing = Some((Fail::Offline, 3));
+        assert!(is_news(None, Some(Fail::Offline)), "first failure");
+        assert!(is_news(None, None), "nobody has lyrics");
+        assert!(!is_news(failing, Some(Fail::Offline)) && !is_news(failing, Some(Fail::Refused)), "still trying");
+        assert!(is_news(failing, None), "online again, and nobody has lyrics");
     }
 
     #[test]

@@ -134,23 +134,30 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
         (l.status.clone(), l.label.clone())
     };
     let title = sh.current_track().map(|t| t.title).unwrap_or_default();
-    let (icon, tip): (&[u8], String) = if paused {
-        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
-    } else {
-        match status.as_str() {
-            "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
-            "loading" => (TRAY_ON, format!("Liriko: looking for lyrics for {title}")),
-            "none" => (TRAY_OFF, format!("Liriko: no lyrics found for {title}")),
-            _ => (TRAY_OFF, "Liriko: waiting for music".into()),
-        }
-    };
+    let (icon, tip) = tray_look(paused, &status, &label, &title);
     if let Ok(img) = tauri::image::Image::from_bytes(icon) {
         let _ = tray.set_icon(Some(img));
     }
+    let _ = tray.set_tooltip(Some(tip));
+}
+
+/// The tray's icon and tooltip for a lyrics status.
+fn tray_look(paused: bool, status: &str, label: &str, title: &str) -> (&'static [u8], String) {
+    let (icon, tip): (&[u8], String) = if paused {
+        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
+    } else {
+        match status {
+            "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
+            "loading" => (TRAY_ON, format!("Liriko: looking for lyrics for {title}")),
+            "none" => (TRAY_OFF, format!("Liriko: no lyrics found for {title}")),
+            "trying" => (TRAY_OFF, "Liriko: Can't reach the lyrics services. Trying again by itself.".into()),
+            _ => (TRAY_OFF, "Liriko: waiting for music".into()),
+        }
+    };
     // second line teaches the clicks (Windows tooltips are cut at ~127 characters)
     let hint = if paused { "Click to show lyrics · Double-click: Settings" } else { "Click to hide lyrics · Double-click: Settings" };
     let first: String = tip.chars().take(120 - hint.len().min(60)).collect();
-    let _ = tray.set_tooltip(Some(format!("{first}\n{hint}")));
+    (icon, format!("{first}\n{hint}"))
 }
 
 pub fn toggle_layout(s: &mut Settings) {
@@ -905,5 +912,14 @@ mod tests {
         assert_eq!(option_action("--settings"), Some("settings"));
         assert_eq!(option_action("--autostart"), None);
         assert_eq!(option_action("toggle"), None);
+    }
+
+    #[test]
+    fn the_tray_tells_a_failed_lookup_from_no_lyrics() {
+        let first_line = |status| tray_look(false, status, "", "Song").1.lines().next().unwrap().to_string();
+        assert_eq!(first_line("trying"), "Liriko: Can't reach the lyrics services. Trying again by itself.");
+        assert_eq!(first_line("none"), "Liriko: no lyrics found for Song");
+        assert_eq!(first_line("ok"), "Liriko: Song");
+        assert!(tray_look(false, "trying", "", "Song").1.chars().count() < 128, "Windows cuts longer tooltips");
     }
 }

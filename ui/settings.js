@@ -825,6 +825,7 @@ function showLyricsInfo(l) {
   if (!l || l.status === "idle") src.textContent = "Nothing loaded yet";
   else if (l.status === "loading") src.textContent = "Looking for lyrics…";
   else if (l.status === "none") src.textContent = "No lyrics found for this song";
+  else if (l.status === "trying") src.textContent = R.TRYING_TEXT;
   else {
     const of = l.candidateCount > 1 ? `, match ${l.candidateIndex + 1} of ${l.candidateCount}` : "";
     src.textContent = `${sourceText(l)}${of}: ${l.label}`;

@@ -67,6 +67,29 @@ test("Google pause message shows the time, then goes away", () => {
   assert.equal(R.googlePauseText(null, now), "");
 });
 
+test("a failed lookup says it tries again, in the overlay and in Settings", () => {
+  const cut = (file, from, to) => {
+    const code = readFileSync(new URL(`../ui/${file}`, import.meta.url), "utf8");
+    return code.slice(code.indexOf(from), code.indexOf(to));
+  };
+  // overlay
+  const shown = [];
+  const app = vm.createContext({
+    R, track: { id: "s", title: "Song" }, lyr: {}, settings: {}, classic: { reset() {} },
+    songLabel: () => "Song", sourceLabel: () => "LRCLib", setStatus: (text) => shown.push(text),
+  });
+  vm.runInContext(cut("app.js", "function onLyrics", "function applySettings"), app);
+  for (const status of ["trying", "none", "trying", "ok"]) app.onLyrics({ trackId: "s", status, candidateIndex: 0, lines: [] });
+  const trying = "Can't reach the lyrics services. Trying again by itself.";
+  assert.deepEqual(shown, [trying, "No lyrics found for Song", trying, "Song (LRCLib)"]);
+  // Settings
+  const els = {};
+  const page = vm.createContext({ R, lyrics: null, $: (id) => (els[id] ??= {}), sourceText: () => "LRCLib" });
+  vm.runInContext(cut("settings.js", "function showLyricsInfo", "function showTrack"), page);
+  const text = (status) => { page.showLyricsInfo({ status, label: "Song" }); return els["#source"].textContent; };
+  assert.deepEqual(["trying", "none", "ok"].map(text), [trying, "No lyrics found for this song", "LRCLib: Song"]);
+});
+
 // ---------- Settings: the Azure key row ----------
 // Runs that part of settings.js against a pretend page and pretend answers from Liriko.
 const settingsJs = readFileSync(new URL("../ui/settings.js", import.meta.url), "utf8");

@@ -260,7 +260,7 @@ pub struct Line {
 #[serde(rename_all = "camelCase")]
 pub struct LyricsPayload {
     pub track_id: String,
-    /// "idle" | "loading" | "ok" | "none"
+    /// "idle" | "loading" | "ok" | "none" | "trying" (the lookup failed, it is tried again)
     pub status: String,
     pub provider: String,
     pub label: String,
@@ -298,6 +298,8 @@ pub struct Candidates {
     pub track_id: String,
     pub list: Vec<Candidate>,
     pub index: usize,
+    /// The list is empty because the lookup failed, not because there are no lyrics.
+    pub trying: bool,
 }
 
 pub struct MxmSession {

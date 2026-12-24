@@ -146,6 +146,7 @@ function onLyrics(p) {
   if (!fresh) return; // translation arrived or offset changed: no message
   if (lyr.status === "loading") setStatus(`Looking for lyrics: ${songLabel()}`);
   else if (lyr.status === "none") setStatus(`No lyrics found for ${songLabel()}`, 5000);
+  else if (lyr.status === "trying") setStatus(R.TRYING_TEXT, 5000);
   else if (lyr.status === "ok") {
     const extra = lyr.candidateCount > 1 ? `, match ${lyr.candidateIndex + 1} of ${lyr.candidateCount}` : "";
     setStatus(settings.miniMode ? "" : `${songLabel()} (${sourceLabel()}${extra})`, 3500);
