@@ -3,7 +3,7 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-24, after the new Azure key row (for beta.6).
+Last updated: 2026-12-24, after the four fixes for beta.6.
 
 ## Now
 
@@ -33,6 +33,11 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 - **New in beta.5, lyrics lookup:** when part of a lookup fails and only untimed lyrics are found, the next play asks again instead of waiting 12 hours.
 - **New in beta.5, translation:** when Azure can't be reached and Google refuses, the song on screen keeps trying Azure, and Google again after its pause. Tested with stand-in servers only.
 - **New for beta.6, Azure key row:** after a key is saved it is one line ("Key saved. Region: …") with Change and Remove. Problems with the key show in that row, Remove asks first, and a refresh never closes the form while a key is being typed.
+- **New for beta.6, four fixes:**
+  - The Azure key is never sent on to another server by a redirect; a redirect counts as a refusal.
+  - Linux: a failed save of a new Azure key keeps the old one, and the file stays readable by the user only.
+  - Nothing is sent for translation while the music is paused. It goes on when the music plays.
+  - A failed lookup says "Can't reach the lyrics services. Trying again by itself." in the overlay, Settings and the tray. "No lyrics found" only shows when LRCLib answered.
 - **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
 - **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
 
@@ -45,10 +50,8 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 - **Linux:** the lookup, Google and Azure work was never run there, only built and unit-tested by GitHub. GNOME, KDE and NVIDIA machines still need testers.
 - **Going back to 0.3:** it can't read lyrics saved by 0.4 and may overwrite them. This goes in the 0.4.0 release notes.
 - **Found in the review for beta.4 (23 Dec), none serious, not fixed:**
-  - Azure: when a long song needs two requests and the second fails, the retry sends both again. An answer that comes too late may also count against the free amount, and the retry (every 2 minutes) goes on while the song stays on screen, even paused.
-  - Azure: a redirect to another server would carry the key along. No redirect was seen so far.
-  - Linux: saving a new Azure key deletes the old file first, so a failed save loses both.
-- **"No lyrics found"** still shows when the first lookup fails (offline), although Liriko keeps trying.
+  - Azure: when a long song needs two requests and the second fails, the retry sends both again. An answer that comes too late may also count against the free amount.
+- **The four fixes for beta.6:** tested with stand-in servers and in a browser, not in the running app. The Linux key save was only run by GitHub's Linux build check, not on a real machine.
 - **Language guess:** Indonesian, Malay and Hindi (in either script) are not recognised offline, so those songs are sent once even when the language is under "Don't translate".
 
 ## Decisions
