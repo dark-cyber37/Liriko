@@ -47,7 +47,12 @@ function setStatus(text, fadeAfterMs) {
   clearTimeout(statusTimer);
   statusEl.classList.remove("fade");
   statusEl.textContent = text || "";
-  if (text && fadeAfterMs) statusTimer = setTimeout(() => statusEl.classList.add("fade"), fadeAfterMs);
+  if (!text || !fadeAfterMs) return;
+  statusTimer = setTimeout(() => {
+    statusEl.classList.add("fade");
+    // Then drop the text too: while it is there, the frame and the hover area stay (reportHitRect).
+    statusTimer = setTimeout(() => { statusEl.textContent = ""; }, 600); // the fade in style.css
+  }, fadeAfterMs);
 }
 
 function songLabel() {

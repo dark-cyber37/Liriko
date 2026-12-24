@@ -277,3 +277,27 @@ test("a failed dictionary download or removal says why", async () => {
   assert.equal(await press(), "It didn't work.");
   assert.equal($("#dict-btn").textContent, "Remove");
 });
+
+// ---------- overlay: the message line ----------
+test("a faded message leaves no text behind, and a new one is not cut short", () => {
+  const code = readFileSync(new URL("../ui/app.js", import.meta.url), "utf8");
+  const statusEl = { textContent: "", classList: { on: new Set(), add(c) { this.on.add(c); }, remove(c) { this.on.delete(c); } } };
+  let waiting = null;
+  const page = vm.createContext({
+    statusEl, statusTimer: 0,
+    setTimeout: (fn) => { waiting = fn; return 1; }, clearTimeout: () => { waiting = null; },
+  });
+  vm.runInContext(code.slice(code.indexOf("function setStatus"), code.indexOf("function songLabel")), page);
+  const next = () => { const fn = waiting; waiting = null; fn(); };
+  page.setStatus("No lyrics found", 5000);
+  next();
+  assert.ok(statusEl.classList.on.has("fade"));
+  assert.equal(statusEl.textContent, "No lyrics found", "still there while it fades");
+  page.setStatus("Looking for lyrics"); // a new song during the fade
+  assert.equal(waiting, null);
+  assert.deepEqual([statusEl.textContent, statusEl.classList.on.size], ["Looking for lyrics", 0]);
+  page.setStatus("No lyrics found", 5000);
+  next();
+  next();
+  assert.equal(statusEl.textContent, "");
+});
