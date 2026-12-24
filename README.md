@@ -26,7 +26,7 @@
 </p>
 
 > [!TIP]
-> **0.3.2 is out** (now on Linux too) and **0.4.0-beta.4** is live to test (in-app updates, opt-in online sources, Azure Translator with your own key, automatic retries after a network drop, smarter remix & collab matching).
+> **0.3.2 is out** (now on Linux too) and **0.4.0-beta.5** is live to test (in-app updates, opt-in online sources, Azure Translator with your own key, automatic retries after a network drop, smarter remix & collab matching).
 > [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Try 0.4 beta](https://github.com/dark-cyber37/Liriko/releases)
 
 <p align="center">

@@ -3,15 +3,15 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-23, after fixing the two Medium findings of the beta.4 review (not released yet).
+Last updated: 2026-12-24, while releasing 0.4.0-beta.5.
 
 ## Now
 
 | | |
 |---|---|
 | Stable | 0.3.2 (Windows + Linux) |
-| Beta | 0.4.0-beta.4 |
-| `dev` | 0.4.0, ahead of beta.4: fixes from the review |
+| Beta | 0.4.0-beta.5 (release in progress) |
+| `dev` | 0.4.0, same code as beta.5 |
 
 ## Current target: ship 0.4.0
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-23, after fixing the two Medium findings of the beta.4 rev
 |---|---|---|---|
 | 1 | Try Azure with a real key | One Hindi and one Japanese song show an English translation, and the Hindi song shows Latin letters | done (23 Dec) |
 | 2 | Release 0.4.0-beta.4 | Build is green, and beta.3 offers and installs it from Settings → Window | done (23 Dec) |
-| 3 | Bug sweep on beta.4 | The checklist in ROADMAP.md is ticked after a few days of use | open |
+| 3 | Bug sweep on beta.5 | The checklist in ROADMAP.md is ticked after a few days of use | open |
 | 4 | Release 0.4.0 | Highlights are in `.github/release-notes/v0.4.0.md`, 0.3.2 offers the update | open |
 
 Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
@@ -30,8 +30,8 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 
 - **Bahasa Indonesia:** README and the whole guide.
 - **Lyrics lookup:** a failed request is no longer treated as "not found", and it is tried again by itself. A hand-picked match survives a lookup that was still running. Lyrics saved by 0.3 stay first.
-- **After beta.4, lyrics lookup:** when part of a lookup fails and only untimed lyrics are found, the next play asks again instead of waiting 12 hours.
-- **After beta.4, translation:** when Azure can't be reached and Google refuses, the song on screen keeps trying Azure, and Google again after its pause. Tested with stand-in servers only.
+- **New in beta.5, lyrics lookup:** when part of a lookup fails and only untimed lyrics are found, the next play asks again instead of waiting 12 hours.
+- **New in beta.5, translation:** when Azure can't be reached and Google refuses, the song on screen keeps trying Azure, and Google again after its pause. Tested with stand-in servers only.
 - **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
 - **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
 
