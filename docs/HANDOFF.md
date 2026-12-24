@@ -3,7 +3,7 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-24, after the four fixes for beta.6.
+Last updated: 2026-12-24, after the small audit fixes for beta.6.
 
 ## Now
 
@@ -38,6 +38,15 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
   - Linux: a failed save of a new Azure key keeps the old one, and the file stays readable by the user only.
   - Nothing is sent for translation while the music is paused. It goes on when the music plays.
   - A failed lookup says "Can't reach the lyrics services. Trying again by itself." in the overlay, Settings and the tray. "No lyrics found" only shows when LRCLib answered.
+- **New for beta.6, small fixes from the audit of 24 Dec:**
+  - Settings: a click on a row's text switches that setting. Before, it reset the setting to its default. Switches and sliders now have a name for screen readers.
+  - Right song: the very same title comes before a closer length, and titles match on whole words ("Hello" no longer finds "Othello").
+  - Search says when LRCLib can't be reached, instead of "Nothing found".
+  - A failed dictionary download or removal shows the reason.
+  - No empty coloured box stays after "No lyrics found" has faded.
+  - A broken time tag in public lyrics no longer stops the lookup.
+  - Copy report names the settings file without its folder, so it can't show the Windows account name that way.
+  - Release builds (dev, beta, stable) run the tests first and use one exact version of the Tauri tool. `main` needs the same workflow file before the next release build (`sync-workflows.cmd`), or GitHub refuses to publish.
 - **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
 - **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
 
@@ -52,6 +61,8 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
 - **Found in the review for beta.4 (23 Dec), none serious, not fixed:**
   - Azure: when a long song needs two requests and the second fails, the retry sends both again. An answer that comes too late may also count against the free amount.
 - **The four fixes for beta.6:** tested with stand-in servers and in a browser, not in the running app. The Linux key save was only run by GitHub's Linux build check, not on a real machine.
+- **The small audit fixes for beta.6:** unit tests and a headless browser with stand-in answers only, not the running app or a real screen reader. The new test step in the release build has not run on GitHub yet.
+- **Audit of 24 Dec, still open:** a failed Musixmatch lookup counts as "has none" (no retry for 12 to 72 hours). After a quick skip, the lookup may use the old song's length (seen in the code only). If the song changes before "Use" is clicked in Search, the pick is saved for the new song. Keyboard focus jumps to the top after a settings change. The rest is minor.
 - **Language guess:** Indonesian, Malay and Hindi (in either script) are not recognised offline, so those songs are sent once even when the language is under "Don't translate".
 
 ## Decisions
