@@ -65,7 +65,7 @@ Google kadang menolak permintaan selama berjam-jam. **Azure Translator** adalah 
 3. Di Liriko, aktifkan **Azure Translator** di bagian **Online sources**, tempel keduanya, lalu tekan **Save**. Liriko memeriksa kunci dengan satu terjemahan kecil.
 
 - Liriko bertanya ke Azure lebih dulu. **Google Translate** hanya ditanya jika juga aktif dan Azure tidak bisa menjawab.
-- Kunci hanya disimpan di PC-mu, dan dienkripsi di Windows. **Remove** menghapusnya.
+- Kunci hanya disimpan di PC-mu, dan dienkripsi di Windows. **Change** menggantinya (tempel lagi kuncinya kalau hanya ingin mengubah region), **Remove** menghapusnya.
 
 Setelah **Google Translate** atau **Azure Translator** aktif, dua opsi tambahan muncul di bagian **Language**:
 

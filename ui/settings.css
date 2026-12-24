@@ -441,3 +441,6 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 #wayland-keys { margin-bottom: 12px; }
 .cmds { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; align-items: baseline; }
 .cmds code { font: 12px/18px ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; color: var(--text-2); user-select: all; overflow-wrap: anywhere; }
+
+/* only for screen readers */
+.sr-only { position: fixed; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -65,7 +65,7 @@ Google sometimes refuses requests for hours. **Azure Translator** is an official
 3. In Liriko, turn on **Azure Translator** under **Online sources**, paste both and press **Save**. Liriko checks the key with one tiny translation.
 
 - Liriko asks Azure first. **Google Translate** is only asked when it is on too and Azure couldn't answer.
-- The key is saved only on your PC, encrypted on Windows. **Remove** deletes it.
+- The key is saved only on your PC, encrypted on Windows. **Change** replaces it (paste the key again to change only the region), **Remove** deletes it.
 
 Once **Google Translate** or **Azure Translator** is on, two extra options appear under **Language**:
 

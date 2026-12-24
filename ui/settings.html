@@ -284,17 +284,25 @@
             <input type="checkbox" class="switch" data-key="musixmatch">
           </label>
           <label class="row" data-key-row="azure">
-            <div class="lbl"><span>Azure Translator</span><small>English translation and better romanization with your own free key. Official Microsoft service, asked before Google. Sends the lyric lines to Microsoft.</small><small class="alert" id="azure-problem" role="status"></small></div>
+            <div class="lbl"><span>Azure Translator</span><small>English translation and better romanization with your own free key. Official Microsoft service, asked before Google. Sends the lyric lines to Microsoft.</small></div>
             <input type="checkbox" class="switch" data-key="azure">
           </label>
           <div class="row stack" id="azure-row" data-show-if="azure=true">
-            <div class="lbl">Azure key<small id="azure-note">From your Translator resource in the Azure portal, under Keys and Endpoint. Region example: southeastasia.</small></div>
+            <div class="lbl">Azure key<small id="azure-note">From your Translator resource in the Azure portal, under Keys and Endpoint. Region example: southeastasia.<span id="azure-again" hidden> Paste the key again to change the region.</span></small><small id="azure-text" hidden></small></div>
             <form class="searchform" id="azure-form">
-              <input type="password" id="azure-key" placeholder="Key" aria-label="Azure key" autocomplete="off" spellcheck="false">
+              <input type="password" id="azure-key" placeholder="Key" aria-label="Azure key" aria-describedby="azure-note azure-text" autocomplete="off" spellcheck="false">
               <input id="azure-region" placeholder="Region" aria-label="Azure region" autocomplete="off" spellcheck="false">
               <button type="submit" class="btn accent" id="azure-save">Save</button>
-              <button type="button" class="btn" id="azure-remove" hidden>Remove</button>
+              <button type="button" class="btn" id="azure-cancel" hidden>Cancel</button>
             </form>
+            <div class="btns" id="azure-saved" hidden>
+              <button type="button" class="btn" id="azure-change" aria-label="Change Azure key">Change</button>
+              <button type="button" class="btn" id="azure-remove" aria-label="Remove Azure key">Remove</button>
+            </div>
+            <div class="btns" id="azure-ask" role="group" aria-labelledby="azure-text" hidden>
+              <button type="button" class="btn" id="azure-remove-yes">Remove key</button>
+              <button type="button" class="btn" id="azure-keep">Keep key</button>
+            </div>
           </div>
           <label class="row" data-key-row="google">
             <div class="lbl"><span>Google Translate <span class="tag">Unofficial</span></span><small>English translation and better romanization. Sends the lyric lines to Google. Not an official API: it may stop working. Off: romanization works offline.</small><small class="alert" id="google-pause" role="status"></small></div>
@@ -535,6 +543,9 @@
       </section>
     </div>
   </div>
+
+  <!-- read out by screen readers; outside the pages, so it is never hidden -->
+  <div class="sr-only" id="azure-live" role="status"></div>
 
   <script src="lyrics-render.js"></script>
   <script src="settings.js"></script>

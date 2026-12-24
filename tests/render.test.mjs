@@ -1,4 +1,4 @@
-// Renderer tests (Node's built-in runner): node --test tests/
+// Tests for the UI code (Node's built-in runner): node --test tests/
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -65,4 +65,165 @@ test("Google pause message shows the time, then goes away", () => {
   assert.match(text, /^Google Translate refused\. Next try after \d\d.05.*\.$/);
   assert.equal(R.googlePauseText(now, now), "");
   assert.equal(R.googlePauseText(null, now), "");
+});
+
+// ---------- Settings: the Azure key row ----------
+// Runs that part of settings.js against a pretend page and pretend answers from Liriko.
+const settingsJs = readFileSync(new URL("../ui/settings.js", import.meta.url), "utf8");
+const azureCode = settingsJs.slice(settingsJs.indexOf("// ---------- Azure key"), settingsJs.indexOf("// ---------- Japanese dictionary"));
+const KEY = "madeupkey00000000000000000000000";
+const tidy = (v) => JSON.parse(JSON.stringify(v)); // objects from the vm have another prototype
+const tick = () => new Promise((r) => setTimeout(r));
+
+async function azurePage(state) {
+  const els = {}, body = {}, doc = { activeElement: body, body };
+  const $ = (id) => (els[id] ??= {
+    id, value: "", textContent: "", hidden: false, disabled: false, on: {}, classes: new Set(), attrs: {},
+    classList: { toggle: (c, on) => els[id].classes[on ? "add" : "delete"](c) },
+    setAttribute: (k, v) => { els[id].attrs[k] = v; },
+    addEventListener: (type, fn) => { els[id].on[type] = fn; },
+    contains: (el) => el !== body,
+    focus: () => { doc.activeElement = els[id]; },
+  });
+  const app = { saved: false, region: "", problem: null, ...state };
+  const page = {
+    $, app, settings: { azure: true }, calls: [],
+    answer: { azure_state: () => ({ ...app }) },
+    focus: () => doc.activeElement.id,
+    fire: async (id, type = "click", e = {}) => { $(id).on[type]({ preventDefault() {}, stopPropagation() {}, ...e }); await tick(); },
+    // which of the row's parts are on screen
+    parts: () => ["#azure-form", "#azure-cancel", "#azure-saved", "#azure-ask"].filter((id) => !$(id).hidden).join(" "),
+  };
+  const invoke = async (cmd, args) => { page.calls.push([cmd, args]); return page.answer[cmd](args); };
+  const c = vm.createContext({ $, invoke, settings: page.settings, document: doc });
+  vm.runInContext(azureCode, c);
+  page.refresh = () => c.showAzure();
+  page.step = c.azureStep;
+  page.text = c.azureText;
+  await page.refresh();
+  return page;
+}
+
+test("Azure key row: which of the five states is shown", async () => {
+  const { step, text } = await azurePage();
+  const none = { saved: false, region: "", problem: null }, saved = { ...none, saved: true, region: "southeastasia" }, bad = { ...saved, problem: "No." };
+  assert.equal(step(none, null), "new");
+  assert.equal(step(none, "remove"), "new");
+  assert.equal(step(saved, null), "saved");
+  assert.equal(step(bad, null), "problem");
+  for (const a of [saved, bad]) for (const doing of ["change", "remove"]) assert.equal(step(a, doing), doing);
+  assert.equal(text("saved", saved, null).text, "Key saved. Region: southeastasia");
+  assert.equal(text("saved", { ...saved, region: "" }, null).text, "Key saved. Region: global");
+  assert.deepEqual(tidy(text("problem", bad, null)), { text: "No.", bad: true });
+  // the answer to a save stays until Azure has other news
+  const msg = { text: "Saved. The key works.", problem: null };
+  assert.equal(text("saved", saved, msg).text, msg.text);
+  assert.equal(text("problem", bad, msg).text, "No.");
+});
+
+test("Azure key row: the parts on screen in each state", async () => {
+  assert.equal((await azurePage()).parts(), "#azure-form");
+  const p = await azurePage({ saved: true });
+  assert.equal(p.parts(), "#azure-saved");
+  await p.fire("#azure-change");
+  assert.equal(p.parts(), "#azure-form #azure-cancel");
+  await p.fire("#azure-cancel");
+  await p.fire("#azure-remove");
+  assert.equal(p.parts(), "#azure-ask");
+  const bad = await azurePage({ saved: true, problem: "No." });
+  assert.equal(bad.parts(), "#azure-saved");
+  assert.equal(bad.$("#azure-text").textContent, "No.");
+  assert.ok(bad.$("#azure-text").classes.has("alert"));
+  assert.equal(bad.$("#azure-live").textContent, "No.");
+});
+
+test("Azure key row: a refresh doesn't close the open form or clear it", async () => {
+  const p = await azurePage({ saved: true, region: "southeastasia" });
+  await p.fire("#azure-change");
+  assert.equal(p.focus(), "#azure-key");
+  assert.equal(p.$("#azure-region").value, "southeastasia");
+  p.$("#azure-key").value = "half a k";
+  p.$("#azure-region").value = "westeu";
+  await p.refresh();
+  p.app.problem = "No.";
+  await p.refresh();
+  assert.equal(p.parts(), "#azure-form #azure-cancel");
+  assert.deepEqual([p.$("#azure-key").value, p.$("#azure-region").value], ["half a k", "westeu"]);
+  // the first key, not saved yet, is safe too
+  const first = await azurePage();
+  first.$("#azure-key").value = "half a k";
+  first.$("#azure-region").value = "westeu";
+  await first.refresh();
+  assert.deepEqual([first.$("#azure-key").value, first.$("#azure-region").value], ["half a k", "westeu"]);
+});
+
+test("Azure key row: Cancel, Esc and turning Azure off clear the key box", async () => {
+  const p = await azurePage({ saved: true });
+  const ways = [() => p.fire("#azure-cancel"), () => p.fire("#azure-row", "keydown", { key: "Escape" })];
+  for (const way of ways) {
+    await p.fire("#azure-change");
+    p.$("#azure-key").value = KEY;
+    await way();
+    assert.deepEqual([p.parts(), p.$("#azure-key").value, p.focus()], ["#azure-saved", "", "#azure-change"]);
+  }
+  await p.fire("#azure-change");
+  p.$("#azure-key").value = KEY;
+  p.settings.azure = false;
+  await p.refresh();
+  p.settings.azure = true;
+  await p.refresh();
+  assert.deepEqual([p.parts(), p.$("#azure-key").value], ["#azure-saved", ""]);
+});
+
+test("Azure key row: saving shows the answer, a failed save keeps what was typed", async () => {
+  const p = await azurePage({ saved: true });
+  await p.fire("#azure-change");
+  p.$("#azure-key").value = KEY;
+  p.$("#azure-region").value = "westeurope";
+  p.answer.azure_save = () => { throw "Azure didn't accept the key."; };
+  await p.fire("#azure-form", "submit");
+  assert.equal(p.parts(), "#azure-form #azure-cancel");
+  assert.equal(p.$("#azure-text").textContent, "Azure didn't accept the key.");
+  assert.equal(p.$("#azure-live").textContent, "Azure didn't accept the key.");
+  assert.deepEqual([p.$("#azure-key").value, p.$("#azure-region").value], [KEY, "westeurope"]);
+
+  let done;
+  p.answer.azure_save = () => new Promise((r) => { done = r; });
+  await p.fire("#azure-form", "submit");
+  assert.ok(p.$("#azure-save").disabled);
+  await p.refresh(); // news while Azure is being asked
+  assert.equal(p.parts(), "#azure-form #azure-cancel");
+  p.app.region = "westeurope";
+  done("Saved, but not checked: no connection to Azure.");
+  await tick();
+  assert.deepEqual([p.parts(), p.$("#azure-key").value, p.focus()], ["#azure-saved", "", "#azure-change"]);
+  assert.equal(p.$("#azure-text").textContent, "Saved, but not checked: no connection to Azure.");
+  assert.ok(!p.$("#azure-text").classes.has("alert"));
+  assert.deepEqual(tidy(p.calls.findLast(([c]) => c === "azure_save")[1]), { key: KEY, region: "westeurope" });
+});
+
+test("Azure key row: Remove asks once, and only Remove key removes", async () => {
+  const p = await azurePage({ saved: true });
+  p.answer.azure_remove = () => { p.app.saved = false; };
+  await p.fire("#azure-remove");
+  assert.equal(p.focus(), "#azure-keep");
+  await p.fire("#azure-keep");
+  assert.deepEqual([p.parts(), p.focus()], ["#azure-saved", "#azure-remove"]);
+  assert.ok(!p.calls.some(([c]) => c === "azure_remove"));
+  await p.fire("#azure-remove");
+  await p.fire("#azure-remove-yes");
+  assert.deepEqual([p.parts(), p.focus()], ["#azure-form", "#azure-key"]);
+  assert.equal(p.settings.azure, true);
+});
+
+test("Azure key row: a slow old answer doesn't replace a newer one", async () => {
+  const p = await azurePage({ saved: true });
+  let late;
+  p.answer.azure_state = () => new Promise((r) => { late = r; });
+  const old = p.refresh();
+  p.answer.azure_state = () => ({ saved: true, region: "", problem: "No." });
+  await p.refresh();
+  late({ saved: true, region: "", problem: null });
+  await old;
+  assert.equal(p.$("#azure-text").textContent, "No.");
 });

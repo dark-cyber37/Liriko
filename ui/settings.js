@@ -152,35 +152,127 @@ function showGooglePause(until = googlePauseEnd) {
 
 // ---------- Azure key ----------
 // The key goes to Liriko once and never comes back here: only "saved" and the region do.
-const AZURE_NOTE = $("#azure-note").textContent;
-function showAzure(note) {
-  return invoke("azure_state").then((a) => {
-    $("#azure-problem").textContent = (settings.azure && a.problem) || "";
-    $("#azure-key").placeholder = a.saved ? "Key saved" : "Key";
-    if (document.activeElement !== $("#azure-region") && !$("#azure-key").value) $("#azure-region").value = a.region;
-    $("#azure-remove").hidden = !a.saved;
-    if (note !== undefined) $("#azure-note").textContent = note || AZURE_NOTE;
-  }).catch(() => {});
+const azureRow = $("#azure-row"), azureKey = $("#azure-key"), azureRegion = $("#azure-region");
+let azure = { saved: false, region: "", problem: null }; // Liriko's last answer
+let azureDoing = null;  // what the user is in the middle of: "change", "remove" or nothing
+let azureBusy = false;  // waiting for a save or a removal
+let azureMsg = null;    // answer to the last save or removal: { text, bad, problem }
+let azureAsked = 0, azureGot = 0;
+
+// LEARN(human): what the user is doing wins over news from Liriko, so a refresh never closes the form.
+function azureStep(a, doing) {
+  if (!a.saved) return "new";
+  return doing || (a.problem ? "problem" : "saved");
 }
+function azureText(step, a, msg) {
+  if (step === "remove") return { text: "Remove the key? You'll need to paste it again." };
+  if (step === "new" || step === "change") return msg?.bad ? msg : { text: "" };
+  if (msg && msg.problem === a.problem) return msg; // until Azure has other news
+  return a.problem ? { text: a.problem, bad: true } : { text: `Key saved. Region: ${a.region || "global"}` };
+}
+const azureSay = (text) => { $("#azure-live").textContent = text; };
+
+function drawAzure() {
+  const step = azureStep(azure, azureDoing);
+  const form = step === "new" || step === "change";
+  const { text, bad } = azureText(step, azure, azureMsg);
+  azureRow.classList.toggle("stack", form);
+  $("#azure-note").hidden = !form;
+  $("#azure-again").hidden = step !== "change";
+  $("#azure-text").textContent = text;
+  $("#azure-text").hidden = !text;
+  $("#azure-text").classList.toggle("alert", !!bad);
+  $("#azure-form").hidden = !form;
+  $("#azure-cancel").hidden = step !== "change";
+  $("#azure-saved").hidden = step !== "saved" && step !== "problem";
+  $("#azure-ask").hidden = step !== "remove";
+  azureKey.placeholder = step === "change" ? "New key" : "Key";
+  azureKey.setAttribute("aria-label", step === "change" ? "New Azure key" : "Azure key");
+  $("#azure-save").disabled = $("#azure-cancel").disabled = $("#azure-remove-yes").disabled = $("#azure-keep").disabled = azureBusy;
+  $("#azure-save").textContent = azureBusy ? "Checking…" : "Save";
+}
+async function readAzure() {
+  const n = ++azureAsked;
+  const a = await invoke("azure_state").catch(() => null);
+  if (a && n > azureGot) { azureGot = n; azure = a; } // a slow old answer never replaces a newer one
+}
+// Close the form or the question; whatever was typed is gone.
+function closeAzure() {
+  azureDoing = null;
+  azureMsg = null;
+  azureKey.value = "";
+  azureRegion.value = "";
+}
+async function showAzure() {
+  if (!settings.azure) closeAzure();
+  const before = azure.problem;
+  await readAzure();
+  if (azureBusy) return; // the save or removal draws the row when it is done
+  drawAzure();
+  if (settings.azure && azure.problem !== before) azureSay(azure.problem || "");
+}
+function openAzure(doing, focus) {
+  closeAzure();
+  azureDoing = doing;
+  if (doing === "change") azureRegion.value = azure.region;
+  azureSay("");
+  drawAzure();
+  $(focus).focus();
+}
+// Don't pull the focus back when the user has already moved on to another setting.
+function focusAzure(el) {
+  const at = document.activeElement;
+  if (!at || at === document.body || azureRow.contains(at)) el.focus();
+}
+
 $("#azure-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = $("#azure-save");
-  btn.disabled = true;
-  btn.textContent = "Checking…";
+  if (azureBusy) return;
+  azureBusy = true;
+  azureMsg = null;
+  drawAzure();
+  azureSay("Checking…");
   try {
-    const text = await invoke("azure_save", { key: $("#azure-key").value, region: $("#azure-region").value });
-    $("#azure-key").value = "";
-    await showAzure(text);
+    const text = await invoke("azure_save", { key: azureKey.value, region: azureRegion.value });
+    await readAzure();
+    closeAzure();
+    azureMsg = { text, problem: azure.problem };
+    azureBusy = false;
+    drawAzure();
+    azureSay(text);
+    focusAzure($("#azure-change"));
   } catch (err) {
-    $("#azure-note").textContent = String(err);
+    azureBusy = false;
+    // Azure may have been turned off while waiting: then there is no form left to show this in.
+    const open = settings.azure && (azureDoing === "change" || !azure.saved);
+    if (open) azureMsg = { text: String(err), bad: true };
+    drawAzure();
+    azureSay(open ? String(err) : "");
+    if (open) focusAzure(document.activeElement === azureRegion ? azureRegion : azureKey);
   }
-  btn.disabled = false;
-  btn.textContent = "Save";
 });
-$("#azure-remove").addEventListener("click", async () => {
-  let text = "";
-  await invoke("azure_remove").catch((err) => { text = String(err); });
-  showAzure(text);
+$("#azure-change").addEventListener("click", () => openAzure("change", "#azure-key"));
+$("#azure-remove").addEventListener("click", () => openAzure("remove", "#azure-keep"));
+$("#azure-cancel").addEventListener("click", () => openAzure(null, "#azure-change"));
+$("#azure-keep").addEventListener("click", () => openAzure(null, "#azure-remove"));
+$("#azure-remove-yes").addEventListener("click", async () => {
+  azureBusy = true;
+  drawAzure();
+  let failed = "";
+  await invoke("azure_remove").catch((err) => { failed = String(err); });
+  await readAzure();
+  closeAzure();
+  if (failed) azureMsg = { text: failed, bad: true, problem: azure.problem };
+  azureBusy = false;
+  drawAzure();
+  azureSay(failed || "Key removed.");
+  focusAzure(azure.saved ? $("#azure-remove") : azureKey);
+});
+azureRow.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !azureDoing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!azureBusy) openAzure(null, azureDoing === "change" ? "#azure-change" : "#azure-remove");
 });
 
 // ---------- Japanese dictionary ----------
