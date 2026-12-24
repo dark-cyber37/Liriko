@@ -764,6 +764,10 @@ impl crate::enrich::Song for OnScreen<'_> {
     async fn sleep(&mut self, ms: u64) {
         crate::enrich::pause(ms).await;
     }
+
+    fn playing(&self) -> bool {
+        self.sh.current_track().is_some_and(|t| t.playing)
+    }
 }
 
 fn read_memos(path: &std::path::Path) -> Vec<crate::enrich::Memo> {

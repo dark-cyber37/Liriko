@@ -303,6 +303,8 @@ pub trait Song {
     /// Ask Google once, then save and show the answer.
     async fn ask(&mut self, prior: Option<&Memo>) -> Memo;
     async fn sleep(&mut self, ms: u64);
+    /// Is the music playing, not paused?
+    fn playing(&self) -> bool;
 }
 
 /// What the user would see of an answer.
@@ -378,15 +380,24 @@ impl Sources<'_> {
 }
 
 /// Ask for this song's translation. While every service pauses or can't be reached, wait and
-/// ask again, for as long as the song is wanted.
+/// ask again, for as long as the song is wanted. Nothing is asked while the music is paused.
 pub async fn keep_asking(sources: Sources<'_>, song: &mut impl Song, need_roman: bool, mut prior: Option<Memo>) {
     const STEP_MS: i64 = 15 * 1000;
+    const PAUSED_STEP_MS: u64 = 1000;
     let mut offline_tries = 0;
     loop {
         // LEARN(human): don't sleep the whole pause in one go. Short naps with a look at the
         // clock notice a new song soon, and still end on time if the PC slept meanwhile.
         while let Some(left) = sources.wait_ms(prior.as_ref()) {
             song.sleep(left.min(STEP_MS) as u64).await;
+            if !song.wanted(prior.as_ref()) {
+                return;
+            }
+        }
+        // LEARN(human): a paused song can stay on screen all night. So nothing is sent until the
+        // music plays again; short naps here, so the translation comes right after "play".
+        while !song.playing() {
+            song.sleep(PAUSED_STEP_MS).await;
             if !song.wanted(prior.as_ref()) {
                 return;
             }
@@ -764,6 +775,8 @@ mod tests {
         leaves_at: i64,
         /// The PC sleeps this long during the first nap.
         pc_sleeps: i64,
+        /// The music is paused from .. until these times.
+        paused: std::ops::Range<i64>,
         /// When it asked, in ms.
         asked_at: Vec<i64>,
         memo: Option<Memo>,
@@ -804,6 +817,9 @@ mod tests {
             let ms = ms as i64 + std::mem::take(&mut self.pc_sleeps);
             self.clock.fetch_add(ms, std::sync::atomic::Ordering::SeqCst);
         }
+        fn playing(&self) -> bool {
+            !self.paused.contains(&self.now())
+        }
     }
 
     /// Runs `f` with a song in front of a fake Google; returns the requests that got there.
@@ -812,7 +828,7 @@ mod tests {
         let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(T0));
         let c = clock.clone();
         google.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
-        f(&mut Playing { azure: None, google: &google, clock, leaves_at: i64::MAX, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 });
+        f(&mut Playing { azure: None, google: &google, clock, leaves_at: i64::MAX, pc_sleeps: 0, paused: 0..0, asked_at: vec![], memo: None, messages: 0 });
         count.load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -871,6 +887,45 @@ mod tests {
     }
 
     #[test]
+    fn nothing_is_asked_while_the_music_is_paused() {
+        // refused, then paused before the 5 minutes are over
+        let sent = play_with(&[NO, YES], |s| {
+            s.paused = T0 + MIN_MS..T0 + 60 * MIN_MS;
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 60 * MIN_MS], "goes on when the music does");
+            assert_eq!(s.memo.as_ref().unwrap().trans[0].as_deref(), Some("Come"));
+        });
+        assert_eq!(sent, 2);
+        // offline: the quick tries stop too
+        play_with(&[HANGS_UP, YES], |s| {
+            s.paused = T0 + 5_000..T0 + 60 * MIN_MS;
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 60 * MIN_MS]);
+        });
+        // another song starts during the pause
+        let sent = play_with(&[YES], |s| {
+            s.paused = T0..i64::MAX;
+            s.leaves_at = T0 + MIN_MS;
+            s.play(None);
+        });
+        assert_eq!(sent, 0);
+    }
+
+    #[test]
+    fn azure_is_not_asked_while_the_music_is_paused() {
+        let (server, count) = fake_google(&[HANGS_UP]);
+        let azure = Azure::new(&server.url);
+        azure.set_key(crate::azure::Key::new("0000test0000test0000test0000test", "").ok()); // not a real key
+        play_with(&[NO], |s| {
+            let (clock, paused, leaves_at) = (s.clock.clone(), T0 + 20_000..i64::MAX, T0 + 60 * MIN_MS);
+            let mut s = Playing { azure: Some(&azure), google: s.google, clock, leaves_at, pc_sleeps: 0, paused, asked_at: vec![], memo: None, messages: 0 };
+            s.play(None);
+            assert_eq!(s.asked_at, [0, 15_000]);
+        });
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
     fn a_pc_that_slept_through_the_pause_asks_at_once() {
         let sent = play_with(&[NO, YES], |s| {
             s.pc_sleeps = 30 * MIN_MS;
@@ -891,7 +946,7 @@ mod tests {
             let mut dead = Google::new("http://127.0.0.1:1/");
             let c = s.clock.clone();
             dead.now = Box::new(move || c.load(std::sync::atomic::Ordering::SeqCst));
-            let mut s = Playing { azure: None, google: &dead, clock: s.clock.clone(), leaves_at: T0 + 20_000, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
+            let mut s = Playing { azure: None, google: &dead, clock: s.clock.clone(), leaves_at: T0 + 20_000, pc_sleeps: 0, paused: 0..0, asked_at: vec![], memo: None, messages: 0 };
             s.play(None);
             assert_eq!(s.asked_at, [0, 15_000]);
         });
@@ -907,7 +962,7 @@ mod tests {
         let sent = play_with(google, |s| {
             let clock = s.clock.clone();
             let leaves_at = T0 + 60 * MIN_MS; // so a test that fails still ends
-            let mut s = Playing { azure: Some(&azure), google: s.google, clock, leaves_at, pc_sleeps: 0, asked_at: vec![], memo: None, messages: 0 };
+            let mut s = Playing { azure: Some(&azure), google: s.google, clock, leaves_at, pc_sleeps: 0, paused: 0..0, asked_at: vec![], memo: None, messages: 0 };
             s.play(None);
             end = (s.asked_at, s.memo.unwrap().trans[0].clone());
         });

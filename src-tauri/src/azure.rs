@@ -624,6 +624,9 @@ mod tests {
         async fn sleep(&mut self, ms: u64) {
             self.clock.fetch_add(ms as i64, std::sync::atomic::Ordering::SeqCst);
         }
+        fn playing(&self) -> bool {
+            true
+        }
     }
 
     #[test]
