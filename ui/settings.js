@@ -277,7 +277,7 @@ azureRow.addEventListener("keydown", (e) => {
 
 // ---------- Japanese dictionary ----------
 let dictBusy = false;
-function showDict() {
+function showDict(problem) { // problem: why the last download or removal failed
   if (dictBusy) return;
   invoke("dict_status").then((d) => {
     const note = $("#dict-note"), btn = $("#dict-btn");
@@ -287,29 +287,25 @@ function showDict() {
     btn.classList.remove("accent");
     if (d.source === "built-in") { note.textContent = `${base} Built into this version.`; btn.hidden = true; }
     else if (d.source === "downloaded") { note.textContent = `${base} Installed.`; btn.textContent = "Remove"; btn.dataset.act = "remove"; }
-    else if (d.source === "loading") { note.textContent = `${base} Loading…`; btn.hidden = true; setTimeout(showDict, 800); }
+    else if (d.source === "loading") { note.textContent = `${base} Loading…`; btn.hidden = true; setTimeout(() => showDict(problem), 800); }
     else { note.textContent = `${base} One-time download, about ${d.sizeMb} MB.`; btn.textContent = "Download"; btn.dataset.act = "download"; btn.classList.add("accent"); }
+    if (problem) note.textContent = problem;
   }).catch(() => {});
 }
 $("#dict-btn").addEventListener("click", async () => {
-  const btn = $("#dict-btn"), note = $("#dict-note");
+  const btn = $("#dict-btn");
+  let problem;
   if (btn.dataset.act === "remove") {
-    await invoke("dict_remove").catch((e) => { note.textContent = String(e); });
-    showDict();
+    await invoke("dict_remove").catch((e) => { problem = String(e); });
+    showDict(problem);
     return;
   }
   dictBusy = true;
   btn.disabled = true;
   btn.textContent = "Downloading…";
-  try {
-    await invoke("dict_download");
-    dictBusy = false;
-    showDict();
-  } catch (e) {
-    dictBusy = false;
-    showDict();
-    note.textContent = String(e);
-  }
+  await invoke("dict_download").catch((e) => { problem = String(e); });
+  dictBusy = false;
+  showDict(problem);
 });
 listen("dict_progress", (e) => {
   const { done, total } = e.payload || {};

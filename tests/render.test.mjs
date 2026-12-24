@@ -250,3 +250,30 @@ test("Azure key row: a slow old answer doesn't replace a newer one", async () =>
   await old;
   assert.equal(p.$("#azure-text").textContent, "No.");
 });
+
+// ---------- Settings: the Japanese dictionary ----------
+test("a failed dictionary download or removal says why", async () => {
+  const code = settingsJs.slice(settingsJs.indexOf("// ---------- Japanese dictionary"), settingsJs.indexOf('listen("dict_progress"'));
+  const els = {};
+  const $ = (id) => (els[id] ??= { dataset: {}, classList: { add() {}, remove() {} }, addEventListener(_, fn) { this.click = fn; } });
+  let source = "none", fails = true;
+  const invoke = async (cmd) => {
+    if (cmd === "dict_status") return { source, sizeMb: 15 };
+    if (fails) throw "It didn't work.";
+  };
+  const page = vm.createContext({ $, invoke, setTimeout });
+  vm.runInContext(code, page);
+  const press = async () => { await $("#dict-btn").click(); await tick(); return $("#dict-note").textContent; };
+  page.showDict();
+  await tick();
+  assert.equal(await press(), "It didn't work.");
+  assert.equal($("#dict-btn").textContent, "Download");
+  fails = false;
+  assert.match(await press(), /One-time download/, "the next try clears it");
+  source = "downloaded";
+  page.showDict();
+  await tick();
+  fails = true;
+  assert.equal(await press(), "It didn't work.");
+  assert.equal($("#dict-btn").textContent, "Remove");
+});
