@@ -301,3 +301,21 @@ test("a faded message leaves no text behind, and a new one is not cut short", ()
   next();
   assert.equal(statusEl.textContent, "");
 });
+
+// ---------- Settings: a row's text belongs to its switch ----------
+test("the text of a settings row works its switch, not the reset button", () => {
+  const code = settingsJs.slice(settingsJs.indexOf("// reset-to-default buttons"), settingsJs.indexOf("// ---------- language chips"));
+  const row = (tagName, key) => ({
+    tagName, dataset: { keyRow: key }, lbl: { after() {} },
+    input: { id: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
+  });
+  const rows = [row("LABEL", "spacious"), row("DIV", "font")];
+  vm.runInContext(code, vm.createContext({
+    $$: () => rows, $: (sel, r) => (sel === ".lbl" ? r.lbl : r.input), icon: () => "", patch() {}, defaults: {},
+    document: { createElement: () => ({ setAttribute() {}, addEventListener() {} }) },
+  }));
+  const [on, plain] = rows;
+  assert.ok(on.input.id && on.htmlFor === on.input.id, "the label points at the switch");
+  assert.ok(on.lbl.id && on.input.attrs["aria-labelledby"] === on.lbl.id, "and names it");
+  assert.equal(plain.htmlFor, undefined);
+});

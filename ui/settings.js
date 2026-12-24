@@ -498,6 +498,15 @@ for (const row of $$("[data-key-row]")) {
   b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); patch({ [k]: defaults[k] }); });
   const lbl = $(".lbl", row);
   lbl.after(b);
+  if (row.tagName === "LABEL") {
+    // LEARN(human): a label belongs to the first button or input inside it, and that is now the
+    // reset button. Without this, a click on the text resets the setting instead of switching it.
+    const input = $("input[data-key]", row);
+    input.id ||= `set-${k}`;
+    row.htmlFor = input.id;
+    lbl.id = `name-${k}`;
+    input.setAttribute("aria-labelledby", lbl.id); // so "Reset to default" isn't read as part of its name
+  }
 }
 
 // ---------- language chips ----------
