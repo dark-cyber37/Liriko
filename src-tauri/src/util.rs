@@ -170,10 +170,25 @@ pub fn title_match(req: &str, cand: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
-    if a == b || a.contains(&b) || b.contains(&a) {
+    if a == b || has_words(&a, &b) || has_words(&b, &a) {
         return true;
     }
-    jaro_winkler(&a, &b) >= 0.88
+    // similar length only, as for artists: "Home" is not a typo of "Homecoming"
+    let (la, lb) = (a.chars().count() as f64, b.chars().count() as f64);
+    la.min(lb) / la.max(lb) >= 0.6 && jaro_winkler(&a, &b) >= 0.88
+}
+
+/// Is `part` in `whole` as whole words? "Hello" is in "Hello Again", not in "Othello".
+/// Japanese and others write without spaces, so there any place counts.
+fn has_words(whole: &str, part: &str) -> bool {
+    if part.is_ascii() { format!(" {whole} ").contains(&format!(" {part} ")) } else { whole.contains(part) }
+}
+
+/// The very same title, apart from brackets and an ending like " - Remastered 2011".
+pub fn same_title(req: &str, cand: &str) -> bool {
+    let names = |s: &str| [normalize_text(s), normalize_text(s.split(" - ").next().unwrap_or(s))];
+    let (a, b) = (names(req), names(cand));
+    a.iter().any(|x| !x.is_empty() && b.contains(x))
 }
 
 pub fn duration_match(req: f64, cand: f64) -> bool {
@@ -386,6 +401,21 @@ mod tests {
             assert_eq!(mode(&path), 0o600);
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn title_match_needs_whole_words() {
+        assert!(title_match("Hello", "Hello Again"));
+        assert!(title_match("Hello (Official Video)", "Hello"));
+        assert!(title_match("Colour", "Color"), "spelling");
+        assert!(title_match("残酷な天使のテーゼ", "残酷な天使のテーゼTV版"), "no spaces in Japanese");
+        assert!(!title_match("Ye", "Yesterday"));
+        assert!(!title_match("Home", "Homecoming"));
+
+        assert!(same_title("Hello", "HELLO (Live)"));
+        assert!(same_title("Hello", "Hello - Remastered 2011"));
+        assert!(!same_title("Hello", "Hello Again"));
+        assert!(!same_title("- Intro", "- Outro"));
     }
 
     #[test]

@@ -67,7 +67,7 @@ fn round_failure(results: &[Option<Fail>]) -> Option<Fail> {
 
 /// The matches found, plus why the search is incomplete if a request failed.
 pub async fn lrclib(http: &reqwest::Client, t: &Track) -> (Vec<Candidate>, Option<Fail>) {
-    let mut out: Vec<Candidate> = Vec::new();
+    let mut out: Vec<(bool, Candidate)> = Vec::new(); // (has the very same title, lyrics)
     let mut asked: Vec<Option<Fail>> = Vec::new();
 
     // 1) exact match endpoint
@@ -82,7 +82,7 @@ pub async fn lrclib(http: &reqwest::Client, t: &Track) -> (Vec<Candidate>, Optio
         let got = get_json(http, "https://lrclib.net/api/get", &q).await;
         asked.push(got.as_ref().err().copied());
         if let Some(c) = got.ok().as_ref().and_then(cand_from_lrclib) {
-            out.push(c);
+            out.push((true, c));
         }
     }
 
@@ -117,25 +117,26 @@ pub async fn lrclib(http: &reqwest::Client, t: &Track) -> (Vec<Candidate>, Optio
             continue;
         }
         if let Some(c) = cand_from_lrclib(&v) {
-            let dup = out.iter().any(|o| o.synced == c.synced && o.plain == c.plain);
-            if !dup {
-                out.push(c);
+            let same = util::same_title(&t.title, title);
+            match out.iter_mut().find(|(_, o)| o.synced == c.synced && o.plain == c.plain) {
+                Some((known, _)) => *known |= same,
+                None => out.push((same, c)),
             }
         }
     }
+    (best_first(out, t.duration_sec), round_failure(&asked))
+}
 
-    let target = t.duration_sec;
-    out.sort_by(|a, b| {
-        let sa = a.synced.is_some() as i32;
-        let sb = b.synced.is_some() as i32;
-        sb.cmp(&sa).then_with(|| {
-            let da = if target > 0.0 && a.duration > 0.0 { (a.duration - target).abs() } else { 99.0 };
-            let db = if target > 0.0 && b.duration > 0.0 { (b.duration - target).abs() } else { 99.0 };
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-        })
+/// The 8 best matches: the very same title first, then timed lyrics, then the closest length.
+fn best_first(mut found: Vec<(bool, Candidate)>, target: f64) -> Vec<Candidate> {
+    // LEARN(human): the title goes before timed lyrics. Timed lyrics of "Hello Again" are worth
+    // nothing while "Hello" plays, but untimed lyrics of the right song can still be read.
+    let off = |c: &Candidate| if target > 0.0 && c.duration > 0.0 { (c.duration - target).abs() } else { 99.0 };
+    found.sort_by(|(same_a, a), (same_b, b)| {
+        same_b.cmp(same_a).then(b.synced.is_some().cmp(&a.synced.is_some())).then(off(a).total_cmp(&off(b)))
     });
-    out.truncate(8);
-    (out, round_failure(&asked))
+    found.truncate(8);
+    found.into_iter().map(|(_, c)| c).collect()
 }
 
 /// Parse LRC: "[mm:ss.xx]text", multiple time tags allowed, metadata tags skipped.
@@ -1132,6 +1133,15 @@ mod tests {
             let _ = c.write_all(reply.as_bytes());
         });
         url
+    }
+
+    #[test]
+    fn the_same_title_wins_over_a_closer_length() {
+        // "Hello" (295 s) plays
+        let of = |label: &str, same, synced, dur| (same, Candidate { label: label.into(), ..cand(synced, false, dur) });
+        let found = vec![of("Hello Again", false, true, 295.0), of("Hello, untimed", true, false, 295.0), of("Hello", true, true, 298.0)];
+        let labels: Vec<String> = best_first(found, 295.0).into_iter().map(|c| c.label).collect();
+        assert_eq!(labels, ["Hello", "Hello, untimed", "Hello Again"]);
     }
 
     #[test]
