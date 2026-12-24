@@ -1008,23 +1008,28 @@ fn kind_of(c: &Candidate) -> &'static str {
 }
 
 /// Search LRCLib + Musixmatch for what the user typed. No automatic filtering:
-/// the user picks the right one.
-pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<SearchHit> {
+/// the user picks the right one. An error only when nothing was found and LRCLib didn't answer.
+pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Result<Vec<SearchHit>, String> {
     let artist = artist.trim().to_string();
     let title = title.trim().to_string();
     let mut list: Vec<Candidate> = Vec::new();
 
     let mut results: Vec<Value> = Vec::new();
+    let mut asked: Vec<Option<Fail>> = Vec::new();
     if !title.is_empty() {
         let q = [("track_name", title.as_str()), ("artist_name", artist.as_str())];
-        if let Ok(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+        let got = get_json(&sh.http, "https://lrclib.net/api/search", &q).await;
+        asked.push(got.as_ref().err().copied());
+        if let Ok(Value::Array(a)) = got {
             results.extend(a);
         }
     }
     if results.len() < 3 {
         let both = format!("{artist} {title}");
         let q = [("q", both.trim())];
-        if let Ok(Value::Array(a)) = get_json(&sh.http, "https://lrclib.net/api/search", &q).await {
+        let got = get_json(&sh.http, "https://lrclib.net/api/search", &q).await;
+        asked.push(got.as_ref().err().copied());
+        if let Ok(Value::Array(a)) = got {
             results.extend(a);
         }
     }
@@ -1054,7 +1059,7 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
         }
     }
 
-    let hits = list
+    let hits: Vec<SearchHit> = list
         .iter()
         .enumerate()
         .map(|(i, c)| {
@@ -1077,7 +1082,18 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Vec<Sear
         })
         .collect();
     *sh.search.lock().unwrap() = list;
-    hits
+    match search_problem(&asked) {
+        Some(why) if hits.is_empty() => Err(why.into()),
+        _ => Ok(hits),
+    }
+}
+
+/// Why an empty search doesn't mean that there are no lyrics. `None` = LRCLib really has none.
+fn search_problem(asked: &[Option<Fail>]) -> Option<&'static str> {
+    Some(match round_failure(asked)? {
+        Fail::Offline => "Can't reach LRCLib. Check your connection, then search again.",
+        Fail::Refused => "LRCLib didn't answer properly. Search again in a minute.",
+    })
 }
 
 /// Use one search result for the song playing now (and remember it in the cache).
@@ -1179,6 +1195,14 @@ mod tests {
         assert_eq!(round_failure(&[off, off, off]), off);
         assert_eq!(round_failure(&[off, None, None]), no, "one timed out, the others answered");
         assert_eq!(round_failure(&[off, no]), no);
+    }
+
+    #[test]
+    fn an_empty_search_says_when_lrclib_did_not_answer() {
+        let (off, no) = (Some(Fail::Offline), Some(Fail::Refused));
+        assert_eq!(search_problem(&[None, None]), None, "it answered: there really is nothing");
+        assert!(search_problem(&[off, off]).unwrap().starts_with("Can't reach LRCLib"));
+        assert!(search_problem(&[no, None]).unwrap().contains("in a minute"));
     }
 
     #[test]

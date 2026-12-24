@@ -464,7 +464,7 @@ async fn search_lyrics(
     artist: String,
     title: String,
 ) -> Result<Vec<lyrics::SearchHit>, String> {
-    Ok(lyrics::search(sh.inner(), artist, title).await)
+    lyrics::search(sh.inner(), artist, title).await
 }
 
 #[tauri::command]

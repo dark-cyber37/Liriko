@@ -681,7 +681,7 @@ $("#search").addEventListener("submit", async (e) => {
   msg(box, settings.musixmatch ? "Searching LRCLib and Musixmatch…" : "Searching LRCLib…");
   let hits = [];
   try { hits = await invoke("search_lyrics", { artist, title }); }
-  catch (err) { return msg(box, `Search failed: ${err}`); }
+  catch (err) { return msg(box, String(err)); }
   box.textContent = "";
   if (!hits.length) return msg(box, "Nothing found. Try the title only, or the original-language title.");
   for (const h of hits) {
