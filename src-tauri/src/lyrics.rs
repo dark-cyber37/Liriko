@@ -203,7 +203,8 @@ fn parse_time(tag: &str) -> Option<f64> {
     let (m, s) = tag.split_once(':')?;
     let m: f64 = m.trim().parse().ok()?;
     let s: f64 = s.trim().replace(':', ".").parse().ok()?;
-    Some(m * 60.0 + s)
+    // Rust also reads "nan" and "inf" as numbers, and lines with such a time can't be sorted
+    Some(m * 60.0 + s).filter(|t| t.is_finite())
 }
 
 fn lines_from_richsync(body: &str) -> Vec<Line> {
@@ -1131,6 +1132,20 @@ mod tests {
             let _ = c.write_all(reply.as_bytes());
         });
         url
+    }
+
+    #[test]
+    fn broken_time_tags_are_skipped() {
+        let mut src = String::new();
+        for i in 0..30 {
+            src += &format!("[00:{:02}.00]line\n", (i * 7) % 30);
+            if i % 7 == 3 {
+                src += "[nan:00]broken\n[inf:00]broken\n[00:1e999]broken\n";
+            }
+        }
+        let lines = parse_lrc(&src);
+        assert_eq!(lines.len(), 30);
+        assert!(lines.is_sorted_by(|a, b| a.0 <= b.0) && lines.iter().all(|l| l.1 == "line"));
     }
 
     #[test]
