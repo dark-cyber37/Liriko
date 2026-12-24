@@ -196,7 +196,7 @@ pub fn set_autostart(on: bool) {
     }
     let _ = std::fs::create_dir_all(&dir);
     if let Err(e) = std::fs::write(&file, autostart_entry(&executable().display().to_string())) {
-        crate::log::write("AUTOSTART", &format!("could not write {}: {e}", file.display()));
+        crate::log::write("AUTOSTART", &format!("could not write {}: {e}", crate::util::log_name(&file)));
     }
 }
 

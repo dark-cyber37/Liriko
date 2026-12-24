@@ -335,14 +335,26 @@ fn replace_file(path: &Path, private: bool, fill: impl FnOnce(&mut std::fs::File
 pub fn keep_bad_copy(path: &Path) {
     let bad = path.with_extension("bad.json");
     match std::fs::copy(path, &bad) {
-        Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", path.display(), bad.display())),
-        Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", path.display())),
+        Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", log_name(path), log_name(&bad))),
+        Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", log_name(path))),
     }
+}
+
+/// A file as the log may name it: without its folder, which often holds the user's real name.
+/// People paste the log into public bug reports.
+pub fn log_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_never_names_a_folder() {
+        let file = Path::new("home").join("Real Name").join("settings.json");
+        assert_eq!(log_name(&file), "settings.json");
+    }
 
     #[test]
     fn a_failed_save_keeps_the_old_file() {
