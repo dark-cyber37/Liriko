@@ -293,18 +293,41 @@ pub fn song_key(artist: &str, title: &str) -> String {
 /// rename it over the target (replaces it on Windows too).
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    replace_file(path, false, |f| f.write_all(data))
+}
+
+/// The same for a secret: on Linux and macOS only this user can read the file, from its
+/// first byte on.
+pub fn write_atomic_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    replace_file(path, true, |f| f.write_all(data))
+}
+
+/// `fill` writes the new content. The old file is only replaced when everything worked.
+fn replace_file(path: &Path, private: bool, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // unique per write: two saves of the same file at once don't share a temp file
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_file_name(format!("{name}.{}-{n}.tmp", std::process::id()));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(data)?;
-        f.sync_all()?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    if private {
+        options.create_new(true); // never write a secret into a file somebody else made
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    } else {
+        options.create(true).truncate(true);
     }
-    std::fs::rename(&tmp, path)
+    let mut f = options.open(&tmp)?;
+    let written = fill(&mut f).and_then(|()| f.sync_all());
+    drop(f); // Windows can't rename or remove an open file
+    let done = written.and_then(|()| std::fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
 }
 
 /// Keep a copy of a file we could not read ("settings.json" -> "settings.bad.json"),
@@ -320,6 +343,38 @@ pub fn keep_bad_copy(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_save_keeps_the_old_file() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("liriko-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("azure.key");
+        write_atomic_private(&path, b"old").unwrap();
+        // the disk is full halfway through the new key
+        let failed = replace_file(&path, true, |f| {
+            f.write_all(b"ne")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no half key left behind");
+
+        write_atomic_private(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            // a file that others could read becomes private with the next save
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            write_atomic_private(&path, b"newer").unwrap();
+            assert_eq!(mode(&path), 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn artist_match_needs_a_telling_word() {

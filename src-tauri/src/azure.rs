@@ -365,7 +365,7 @@ pub fn save(key: Option<Key>) -> Result<(), String> {
     match &key {
         Some(k) => {
             let bytes = lock(&serde_json::to_vec(k).map_err(|e| e.to_string())?).ok_or("Windows couldn't encrypt the key.")?;
-            write_private(path, &bytes).map_err(|e| format!("The key couldn't be saved: {e}"))?;
+            crate::util::write_atomic_private(path, &bytes).map_err(|e| format!("The key couldn't be saved: {e}"))?;
         }
         None => match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("The key couldn't be removed: {e}")),
@@ -374,20 +374,6 @@ pub fn save(key: Option<Key>) -> Result<(), String> {
     }
     AZURE.set_key(key);
     Ok(())
-}
-
-#[cfg(windows)]
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    crate::util::write_atomic(path, bytes)
-}
-
-/// Readable by this user only.
-#[cfg(not(windows))]
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let _ = std::fs::remove_file(path);
-    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(bytes)
 }
 
 // LEARN(human): on Windows the file is locked with DPAPI: only this Windows account can open
