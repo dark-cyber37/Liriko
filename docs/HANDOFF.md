@@ -3,14 +3,14 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-24, while releasing 0.4.0-beta.5.
+Last updated: 2026-12-24, after releasing 0.4.0-beta.5.
 
 ## Now
 
 | | |
 |---|---|
 | Stable | 0.3.2 (Windows + Linux) |
-| Beta | 0.4.0-beta.5 (release in progress) |
+| Beta | 0.4.0-beta.5 (24 Dec; updating from beta.4 not tried yet) |
 | `dev` | 0.4.0, same code as beta.5 |
 
 ## Current target: ship 0.4.0
