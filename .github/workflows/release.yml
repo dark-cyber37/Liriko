@@ -93,6 +93,8 @@ jobs:
       LIRIKO_BUILD: ${{ github.run_number }}
       LIRIKO_TAG: ${{ needs.info.outputs.tag }}
       APPIMAGE_EXTRACT_AND_RUN: 1  # the AppImage tools run without FUSE
+      # One exact version: this tool sees the update signing key, so a new one is a choice, not a surprise.
+      TAURI_CLI: "@tauri-apps/cli@2.13.1"
     steps:
       - uses: actions/checkout@v6
 
@@ -115,6 +117,14 @@ jobs:
         with:
           node-version: 24  # LTS
 
+      # The same tests as in ci.yml. If one fails, nothing is built or published for this system.
+      - name: Tests
+        shell: bash
+        run: |
+          for f in ui/*.js; do node --check "$f"; done
+          node --test tests/render.test.mjs
+          cd src-tauri && cargo test --locked
+
       - name: Set app version
         shell: pwsh
         run: |
@@ -136,7 +146,7 @@ jobs:
           else
             echo "::notice::No TAURI_SIGNING_PRIVATE_KEY secret: building without update signatures."
           fi
-          npx --yes @tauri-apps/cli@^2 build ${{ matrix.args }} "${extra[@]}"
+          npx --yes "$TAURI_CLI" build ${{ matrix.args }} "${extra[@]}"
 
       # The build signs for the plain X.Y.Z, but the beta and dev feeds announce "X.Y.Z-beta.N" /
       # "X.Y.Z-dev.N", and the app refuses an update whose signature names another version.
@@ -152,7 +162,7 @@ jobs:
           echo "Signing for $v"
           shopt -s nullglob
           for sig in src-tauri/target/release/bundle/*/*.sig; do
-            npx --yes @tauri-apps/cli@^2 signer sign --app-version "$v" "${sig%.sig}" > /dev/null
+            npx --yes "$TAURI_CLI" signer sign --app-version "$v" "${sig%.sig}" > /dev/null
           done
 
       - uses: actions/upload-artifact@v7
