@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, OnceLock};
+use std::time::Duration;
 
 /// No `Debug` on purpose: the key must never end up in the log.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -74,15 +75,27 @@ struct Status {
 
 pub struct Azure {
     url: String,
+    http: reqwest::Client,
     status: Mutex<Status>,
     pub(crate) now: Box<dyn Fn() -> i64 + Send + Sync>,
 }
 
 pub static AZURE: LazyLock<Azure> = LazyLock::new(|| Azure::new("https://api.cognitive.microsofttranslator.com"));
 
+/// Azure's own client: it never follows a redirect.
+fn client() -> reqwest::Client {
+    // LEARN(human): when a request is sent on to another server, the client only takes off the
+    // secrets it knows, such as `Authorization`. Our key is in a header it doesn't know, so it
+    // would travel along. Azure has no reason to redirect: one counts as a refusal.
+    let builder = reqwest::Client::builder().timeout(Duration::from_secs(12)).redirect(reqwest::redirect::Policy::none());
+    // the tests' servers are on this PC, never behind a proxy
+    let builder = if cfg!(test) { builder.no_proxy() } else { builder };
+    builder.build().expect("Azure's HTTP client")
+}
+
 impl Azure {
     pub(crate) fn new(url: &str) -> Self {
-        Azure { url: url.to_string(), status: Mutex::default(), now: Box::new(crate::util::now_ms) }
+        Azure { url: url.to_string(), http: client(), status: Mutex::default(), now: Box::new(crate::util::now_ms) }
     }
 
     pub fn has_key(&self) -> bool {
@@ -115,14 +128,15 @@ impl Azure {
     }
 
     /// Every request to Azure goes through here: one result per text, in the same order.
-    async fn ask(&self, http: &reqwest::Client, path: &str, query: &[(&str, &str)], texts: &[&str]) -> Result<Vec<Value>, Fail> {
+    async fn ask(&self, path: &str, query: &[(&str, &str)], texts: &[&str]) -> Result<Vec<Value>, Fail> {
         if self.wait_ms().is_some() {
             return Err(Fail::Refused);
         }
         let Some(key) = self.status.lock().unwrap().key.clone() else { return Err(Fail::Refused) };
         let mut secret = HeaderValue::from_str(&key.key).map_err(|_| Fail::Refused)?;
         secret.set_sensitive(true);
-        let mut req = http
+        let mut req = self
+            .http
             .post(format!("{}/{path}", self.url))
             .query(&[("api-version", "3.0")])
             .query(query)
@@ -170,8 +184,8 @@ impl Azure {
     }
 
     /// Try the key with one tiny translation. Ok(false) = no connection, so not checked.
-    async fn check(&self, http: &reqwest::Client) -> Result<bool, Problem> {
-        match self.ask(http, "translate", &[("to", "en")], &["hola"]).await {
+    async fn check(&self) -> Result<bool, Problem> {
+        match self.ask("translate", &[("to", "en")], &["hola"]).await {
             Ok(_) => Ok(true),
             Err(Fail::Offline) => Ok(false),
             Err(Fail::Refused) => Err(self.problem().unwrap_or(Problem::Other)),
@@ -180,7 +194,7 @@ impl Azure {
 
     /// Fill in what `prior` lacks. Always returns a memo (possibly partial).
     /// Leaves `at_ms` alone: that is the time Google was asked.
-    pub(crate) async fn run(&self, http: &reqwest::Client, texts: &[String], want: &Want<'_>, prior: Option<&Memo>) -> Memo {
+    pub(crate) async fn run(&self, texts: &[String], want: &Want<'_>, prior: Option<&Memo>) -> Memo {
         let mut memo = begin(texts, prior);
         let uniq = uniq_lines(texts);
         let mut fail = None;
@@ -193,7 +207,7 @@ impl Azure {
             let mut ok = true;
             for batch in batches(&uniq) {
                 let lines: Vec<&str> = batch.iter().map(String::as_str).collect();
-                let items = match self.ask(http, "translate", &[("to", "en")], &lines).await {
+                let items = match self.ask("translate", &[("to", "en")], &lines).await {
                     Ok(items) => items,
                     Err(why) => {
                         fail = Some(why);
@@ -257,7 +271,7 @@ impl Azure {
                     break;
                 }
                 let query = [("language", lang), ("fromScript", script), ("toScript", "Latn")];
-                match self.ask(http, "transliterate", &query, lines).await {
+                match self.ask("transliterate", &query, lines).await {
                     Ok(items) => {
                         for (line, item) in lines.iter().zip(&items) {
                             let latin = item["text"].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -326,10 +340,10 @@ fn script_of(line: &str, lang: &str, japanese: bool) -> Option<Script> {
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// Try a key that is not saved yet, without touching the one in use.
-pub async fn try_key(http: &reqwest::Client, key: &Key) -> Result<bool, Problem> {
+pub async fn try_key(key: &Key) -> Result<bool, Problem> {
     let azure = Azure::new(&AZURE.url);
     azure.set_key(Some(key.clone()));
-    azure.check(http).await
+    azure.check().await
 }
 
 /// Load the saved key at start.
@@ -495,7 +509,7 @@ mod tests {
     const ALL: Want = Want { roman: true, translate: true, excluded: &[] };
 
     fn ask(a: &Azure, texts: &[String], want: &Want, prior: Option<&Memo>) -> Memo {
-        tauri::async_runtime::block_on(a.run(&http(), texts, want, prior))
+        tauri::async_runtime::block_on(a.run(texts, want, prior))
     }
 
     #[test]
@@ -641,6 +655,27 @@ mod tests {
         };
         assert_eq!(play((429, json!({}))), [0, 5]);
         assert_eq!(play((200, json!("odd"))), [0], "an unusable answer is not asked for again");
+    }
+
+    #[test]
+    fn a_redirect_never_gets_the_key() {
+        use std::io::{Read, Write};
+        let (elsewhere, seen) = fake(works);
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in server.incoming() {
+                let mut c = c.unwrap();
+                let _ = c.read(&mut [0; 16384]);
+                // 307 = send the same request, body and all, over there
+                let _ = write!(c, "HTTP/1.1 307 X\r\nLocation: {elsewhere}/translate\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let a = azure(&url);
+        let m = ask(&a, &lines(&["एक"]), &ALL, None);
+        assert!(seen.lock().unwrap().is_empty(), "the other server was asked, with the key");
+        assert!(!m.trans_ok && !m.offline);
+        assert_eq!(a.problem(), Some(Problem::Other), "a redirect counts as a refusal");
     }
 
     #[test]

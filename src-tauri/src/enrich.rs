@@ -355,7 +355,7 @@ impl Sources<'_> {
         let google = self.google.filter(|g| g.wait_ms(prior).is_none());
         let mut memo = None;
         if let Some(azure) = self.azure.filter(|a| a.wait_ms().is_none()) {
-            let m = azure.run(http, texts, want, prior).await;
+            let m = azure.run(texts, want, prior).await;
             // LEARN(human): Azure goes first because it is the official one, with the user's own
             // key. Google only gets the song when Azure left something open.
             if m.complete(want.roman) || !worth_asking(texts, want.roman, want.translate, want.excluded, Some(&m)) {

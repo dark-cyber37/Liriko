@@ -578,7 +578,7 @@ fn azure_state() -> serde_json::Value {
 #[tauri::command]
 async fn azure_save(app: AppHandle, sh: State<'_, Arc<Shared>>, key: String, region: String) -> Result<String, String> {
     let key = azure::Key::new(&key, &region)?;
-    let answer = azure::try_key(&sh.http, &key).await;
+    let answer = azure::try_key(&key).await;
     if answer == Err(azure::Problem::Key) {
         return Err(azure::Problem::Key.text().into());
     }
