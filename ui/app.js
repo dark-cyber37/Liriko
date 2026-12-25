@@ -19,6 +19,7 @@ let statusTimer = null;
 const $ = (s) => document.querySelector(s);
 const body = document.body;
 const statusEl = $("#status");
+const toolsOff = $("#tools-off");
 const box = $("#box");
 const kstage = $("#kstage");
 const card = $("#card");
@@ -145,6 +146,11 @@ function sourceLabel() {
 function onLyrics(p) {
   const prev = lyr;
   lyr = p || { status: "idle", lines: [], offset: 0 };
+  if (typeof toolsOff !== "undefined" && toolsOff) {
+    const off = Number(lyr.offset || 0);
+    toolsOff.hidden = Math.abs(off) < 0.005;
+    toolsOff.textContent = `${off > 0 ? "+" : ""}${off.toFixed(2)}s`;
+  }
   classic.reset();
   if (!track || lyr.trackId !== track.id) return;
   const fresh = prev.trackId !== lyr.trackId || prev.status !== lyr.status || prev.candidateIndex !== lyr.candidateIndex;
