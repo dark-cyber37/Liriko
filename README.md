@@ -68,6 +68,11 @@
   </tr>
 </table>
 
+<p align="center">
+  <img alt="Liriko Settings — Theme tab with live preview" src="assets/screenshots/settings.png"><br>
+  <b>Custom themes &amp; live preview</b> — pick a starting point, tweak backgrounds and borders, and share looks as JSON.
+</p>
+
 ## Get started in 30 seconds
 
 1. **Download & run** `Liriko_x.y.z_x64-setup.exe` from **[the latest release](../../releases/latest)**.
