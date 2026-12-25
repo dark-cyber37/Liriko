@@ -765,7 +765,7 @@ fn main() {
                 hit_rect: Mutex::new(None),
                 tray: Mutex::new(None),
                 last_move: Mutex::new(None),
-                search: Mutex::new(Vec::new()),
+                search: Mutex::new(state::SearchResults::default()),
                 hotkey_ids: Mutex::new(Default::default()),
                 low_power: Default::default(),
                 http,

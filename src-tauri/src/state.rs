@@ -322,6 +322,13 @@ pub struct TrayItems {
     pub paused: CheckMenuItem<Wry>,
 }
 
+#[derive(Default)]
+pub struct SearchResults {
+    /// Song playing when the search started, so "Use" won't save to a later song.
+    pub track_id: Option<String>,
+    pub list: Vec<Candidate>,
+}
+
 pub struct Shared {
     pub settings: Mutex<Settings>,
     pub track: Mutex<Option<Track>>,
@@ -336,7 +343,7 @@ pub struct Shared {
     /// Last time the overlay window was moved (for snap-to-edges after a drag).
     pub last_move: Mutex<Option<Instant>>,
     /// Results of the last manual lyrics search.
-    pub search: Mutex<Vec<Candidate>>,
+    pub search: Mutex<SearchResults>,
     /// Registered global shortcut id -> action.
     pub hotkey_ids: Mutex<HashMap<u32, String>>,
     /// Battery saver active right now (see power.rs).

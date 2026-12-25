@@ -1010,6 +1010,7 @@ fn kind_of(c: &Candidate) -> &'static str {
 /// Search LRCLib + Musixmatch for what the user typed. No automatic filtering:
 /// the user picks the right one. An error only when nothing was found and LRCLib didn't answer.
 pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Result<Vec<SearchHit>, String> {
+    let track_id = sh.current_track().map(|t| t.id);
     let artist = artist.trim().to_string();
     let title = title.trim().to_string();
     let mut list: Vec<Candidate> = Vec::new();
@@ -1081,7 +1082,7 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Result<V
             }
         })
         .collect();
-    *sh.search.lock().unwrap() = list;
+    *sh.search.lock().unwrap() = crate::state::SearchResults { track_id, list };
     match search_problem(&asked) {
         Some(why) if hits.is_empty() => Err(why.into()),
         _ => Ok(hits),
@@ -1096,10 +1097,23 @@ fn search_problem(asked: &[Option<Fail>]) -> Option<&'static str> {
     })
 }
 
+/// Refuse to apply a search pick if a different song started playing since the search.
+fn pick_target(searched_id: Option<&str>, playing_id: &str) -> Result<(), &'static str> {
+    if searched_id.is_some_and(|id| id != playing_id) {
+        return Err("Another song is playing now");
+    }
+    Ok(())
+}
+
 /// Use one search result for the song playing now (and remember it in the cache).
 pub fn use_search_result(app: &AppHandle, sh: &Arc<Shared>, index: usize) -> Result<(), String> {
-    let cand = sh.search.lock().unwrap().get(index).cloned().ok_or("Search again, the results are gone")?;
-    let track = sh.current_track().ok_or("Play the song first, then pick its lyrics")?;
+    let (searched_id, cand) = {
+        let g = sh.search.lock().unwrap();
+        let c = g.list.get(index).cloned().ok_or("Search again, the results are gone")?;
+        (g.track_id.clone(), c)
+    };
+    let track = sh.current_track().ok_or("Play the song first")?;
+    pick_target(searched_id.as_deref(), &track.id)?;
     let guard = PICK_LOCK.lock().unwrap(); // a running lookup must see all of this or none
     let list = {
         let mut g = sh.candidates.lock().unwrap();
@@ -1486,5 +1500,12 @@ mod tests {
         assert_eq!(parse_time("01:02.5"), Some(62.5));
         assert_eq!(parse_time("00:03:25"), Some(3.25));
         assert_eq!(parse_time("ti:Title"), None);
+    }
+
+    #[test]
+    fn search_pick_refuses_a_different_song() {
+        assert!(pick_target(Some("song-a"), "song-a").is_ok());
+        assert!(pick_target(None, "song-a").is_ok(), "searching before playing still works");
+        assert!(pick_target(Some("song-a"), "song-b").is_err(), "skipping to another song rejects stale pick");
     }
 }

@@ -718,7 +718,7 @@ $("#search").addEventListener("submit", async (e) => {
     const use = document.createElement("button"); use.className = "btn accent use"; use.textContent = "Use";
     use.addEventListener("click", async () => {
       try { await invoke("use_search_result", { index: h.index }); use.textContent = "In use"; use.disabled = true; }
-      catch (_) { use.textContent = "Play the song first"; }
+      catch (err) { use.textContent = String(err || "Play the song first"); }
     });
     row.append(t1, use, m, p);
     box.appendChild(row);
