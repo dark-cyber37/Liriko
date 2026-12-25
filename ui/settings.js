@@ -665,7 +665,24 @@ function presetButtons(box, editable) {
       del.dataset.idx = String(i);
       del.innerHTML = icon("x");
       del.setAttribute("aria-label", `Delete look ${p.name}`);
-      del.addEventListener("click", () => patch({ presets: settings.presets.filter((_, k) => k !== i) }));
+      del.addEventListener("click", () => {
+        if (!del.dataset.confirm) {
+          del.dataset.confirm = "1";
+          del.classList.add("confirm");
+          del.textContent = "Delete?";
+          del.setAttribute("aria-label", `Confirm delete look ${p.name}`);
+          setTimeout(() => {
+            if (del.isConnected && del.dataset.confirm) {
+              delete del.dataset.confirm;
+              del.classList.remove("confirm");
+              del.innerHTML = icon("x");
+              del.setAttribute("aria-label", `Delete look ${p.name}`);
+            }
+          }, 4000);
+          return;
+        }
+        patch({ presets: settings.presets.filter((_, k) => k !== i) });
+      });
       wrap.appendChild(del);
     }
     box.appendChild(wrap);

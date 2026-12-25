@@ -264,6 +264,7 @@ input:not([type]):focus, input[type=text]:focus, input[type=password]:focus { bo
 .preset .apply { font-weight: 600; }
 .preset .apply:hover, .preset .del:hover { background: var(--ctl-hover); }
 .preset .del { padding: 6px 8px; color: var(--text-3); border-left: 1px solid var(--ctl-stroke); display: grid; place-items: center; }
+.preset .del.confirm { color: var(--danger); font-size: 12px; font-weight: 600; padding: 6px 10px; }
 .preset .del .ic { width: 12px; height: 12px; }
 .preset.add { border-style: dashed; background: none; }
 .preset.add button { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
