@@ -63,10 +63,42 @@ function clearSearch() {
   $("#find").value = "";
   applySearch();
 }
+function clearMarks(root) {
+  for (const m of $$("mark", root)) {
+    const p = m.parentNode;
+    if (!p) continue;
+    p.replaceChild(document.createTextNode(m.textContent), m);
+    p.normalize();
+  }
+}
+function markMatches(root, q) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n; (n = w.nextNode()); ) nodes.push(n);
+  for (const n of nodes) {
+    const text = n.nodeValue || "";
+    const low = text.toLowerCase();
+    let i = low.indexOf(q);
+    if (i < 0) continue;
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    while (i >= 0) {
+      if (i > pos) frag.append(text.slice(pos, i));
+      const m = document.createElement("mark");
+      m.textContent = text.slice(i, i + q.length);
+      frag.append(m);
+      pos = i + q.length;
+      i = low.indexOf(q, pos);
+    }
+    if (pos < text.length) frag.append(text.slice(pos));
+    n.parentNode.replaceChild(frag, n);
+  }
+}
 function applySearch() {
   const q = $("#find").value.trim().toLowerCase();
   $(".nav").classList.toggle("searching", !!q);
   const pages = $$(".page");
+  clearMarks($("#main"));
   if (!q) {
     for (const el of $$(".row, .card, .page h2")) el.classList.remove("filtered");
     for (const p of pages) p.hidden = p.dataset.panel !== currentTab;
@@ -82,6 +114,10 @@ function applySearch() {
       for (const row of $$(".row", card)) {
         const hit = row.textContent.toLowerCase().includes(q) && !row.hasAttribute("data-hidden-by-rule");
         row.classList.toggle("filtered", !hit);
+        if (hit) {
+          const lbl = $(".lbl", row);
+          if (lbl) markMatches(lbl, q);
+        }
         cardHit ||= hit;
       }
       card.classList.toggle("filtered", !cardHit);
