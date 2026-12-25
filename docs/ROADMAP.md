@@ -29,7 +29,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
 | **0.4** *(in beta — beta.6)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide (EN + ID) ✓ · Azure Translator (user's own key) ✓ · Refreshed icons ✓ |
 | **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
-| **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
+| **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Direct player integrations (exact track metadata) |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
 | **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
 | **1.0** | Public launch | Opt-in unofficial sources · Microsoft Store · winget · privacy page · website + demo |
@@ -160,11 +160,11 @@ Upload corrected synced lyrics so every LRCLib user gets them.
 - Only from the editor, after an explicit "Publish to LRCLib" confirmation; never automatic.
 - Depends on: lyrics editor.
 
-### Spotify account link · M
-Optional sign-in with Spotify for the exact track ID, duration and position.
-- Win: far fewer wrong lyrics matches (exact title/artist/ISRC), sharper timing than Windows media controls.
-- How: Spotify Web API with PKCE login (no secret in the app), refresh token stored in Windows Credential Manager.
-- Note: Spotify's developer terms apply; keep it optional.
+### Direct player integrations (exact track metadata) · M–L
+Optional direct connections to music players and streaming services for exact title, artist, album, duration, ISRC, and playback position — reducing wrong lyrics matches and sharpening sync beyond OS media controls (SMTC / MPRIS), which remain the zero-setup fallback.
+- **Streaming services:** optional Spotify sign-in (Web API with PKCE, refresh token in OS credential storage) and a lightweight browser companion extension for clean YouTube Music / web-player metadata instead of raw page titles.
+- **Desktop & local players:** direct metadata and position hooks for players such as foobar2000, MusicBee, VLC, mpv, and Cider (reading exact tags and precise timestamps via local IPC/APIs).
+- **Win:** far fewer wrong matches on remixes, collaborations, and non-Latin titles, plus tighter timing. All integrations stay opt-in and respect each service's developer terms.
 
 ---
 
