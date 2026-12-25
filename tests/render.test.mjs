@@ -319,3 +319,60 @@ test("the text of a settings row works its switch, not the reset button", () => 
   assert.ok(on.lbl.id && on.input.attrs["aria-labelledby"] === on.lbl.id, "and names it");
   assert.equal(plain.htmlFor, undefined);
 });
+
+// ---------- Settings: re-rendering hotkeys keeps keyboard focus ----------
+test("re-rendering hotkeys keeps focus on the active shortcut button", () => {
+  const code = settingsJs.slice(settingsJs.indexOf("let recording = null;"), settingsJs.indexOf("function keyName"));
+  let focused = null;
+  const makeEl = (tag) => {
+    const el = {
+      tag, className: "", dataset: {}, children: [],
+      classList: { toggle() {}, add() {}, contains(c) { return el.className.split(" ").includes(c); } },
+      append(...xs) { this.children.push(...xs); },
+      appendChild(x) { this.children.push(x); },
+      after(x) { this._after = x; },
+      addEventListener() {},
+      focus() { focused = this; doc.activeElement = this; },
+      contains(target) {
+        if (target === this) return true;
+        return this.children.some((c) => c && c.contains && c.contains(target)) || (this._after && this._after.contains(target));
+      },
+      set textContent(v) { if (v === "") this.children = []; this._t = v; },
+      get textContent() { return this._t || ""; },
+    };
+    return el;
+  };
+  const box = makeEl("div");
+  const doc = { activeElement: null, createElement: makeEl };
+  const findAll = (root, pred, out = []) => {
+    for (const c of root.children) {
+      if (pred(c)) out.push(c);
+      if (c._after && pred(c._after)) out.push(c._after);
+      findAll(c, pred, out);
+    }
+    return out;
+  };
+  const ctx = vm.createContext({
+    document: doc,
+    $: (sel, root = box) => {
+      if (sel === "#hk-list") return box;
+      const m = sel.match(/^button\.([a-z-]+)\[data-action="([^"]+)"\]$/);
+      if (m) return findAll(root, (el) => el.tag === "button" && el.className === m[1] && el.dataset.action === m[2])[0] || null;
+      return null;
+    },
+    $$: () => [],
+    HK_LABELS: { toggle: "Show or hide lyrics", next: "Next match" },
+    pretty: (s) => s || "Off",
+    icon: () => "",
+    settings: { hotkeys: { toggle: "Ctrl+Alt+L", next: "Ctrl+Alt+N" } },
+    defaults: { hotkeys: { toggle: "Ctrl+Alt+L", next: "Ctrl+Alt+N" } },
+    saveHotkey() {},
+  });
+  vm.runInContext(code, ctx);
+  ctx.renderHotkeys();
+  const nextBtn = findAll(box, (el) => el.dataset.action === "next")[0];
+  nextBtn.focus();
+  ctx.renderHotkeys();
+  assert.equal(focused.dataset.action, "next", "focus stays on the same shortcut after re-render");
+  assert.notEqual(focused, nextBtn, "points to the newly rendered button");
+});

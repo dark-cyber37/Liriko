@@ -512,17 +512,26 @@ for (const row of $$("[data-key-row]")) {
 // ---------- language chips ----------
 function renderChips() {
   const box = $("#chips");
+  const at = document.activeElement;
+  const focusedIdx = at && box.contains(at) && at.classList.contains("chip-x")
+    ? $$(".chip-x", box).indexOf(at)
+    : -1;
   for (const c of $$(".chip", box)) c.remove();
   for (const code of settings.excludedLangs || []) {
     const chip = document.createElement("span");
     chip.className = "chip";
     chip.append(code);
     const x = document.createElement("button");
+    x.className = "chip-x";
     x.innerHTML = icon("x");
     x.setAttribute("aria-label", `Translate ${code} again`);
     x.addEventListener("click", () => patch({ excludedLangs: (settings.excludedLangs || []).filter((c) => c !== code) }));
     chip.appendChild(x);
     box.insertBefore(chip, $("#chip-in"));
+  }
+  if (focusedIdx >= 0) {
+    const btns = $$(".chip-x", box);
+    (btns[Math.min(focusedIdx, btns.length - 1)] || $("#chip-in"))?.focus();
   }
 }
 $("#chip-in").addEventListener("keydown", (e) => {
@@ -632,18 +641,22 @@ $("#share-form").addEventListener("submit", async (e) => {
 });
 
 function presetButtons(box, editable) {
+  const at = document.activeElement;
+  const keep = at && box.contains(at) ? { cls: at.className, idx: Number(at.dataset.idx) } : null;
   box.textContent = "";
   (settings.presets || []).forEach((p, i) => {
     const wrap = document.createElement("span");
     wrap.className = "preset";
     const apply = document.createElement("button");
     apply.className = "apply";
+    apply.dataset.idx = String(i);
     apply.textContent = p.name;
     apply.addEventListener("click", () => invoke("apply_preset_cmd", { index: i }));
     wrap.appendChild(apply);
     if (editable) {
       const del = document.createElement("button");
       del.className = "del";
+      del.dataset.idx = String(i);
       del.innerHTML = icon("x");
       del.setAttribute("aria-label", `Delete look ${p.name}`);
       del.addEventListener("click", () => patch({ presets: settings.presets.filter((_, k) => k !== i) }));
@@ -654,9 +667,15 @@ function presetButtons(box, editable) {
   if (editable) {
     const add = document.createElement("span");
     add.className = "preset add";
-    add.innerHTML = `<button type="button">${icon("plus")}Save current look</button>`;
+    add.innerHTML = `<button type="button" class="add-btn">${icon("plus")}Save current look</button>`;
     add.firstChild.addEventListener("click", () => { $("#save-look").hidden = false; $("#look-name").focus(); });
     box.appendChild(add);
+  }
+  if (keep) {
+    const same = keep.cls === "add-btn"
+      ? $(".add-btn", box)
+      : $$("button." + keep.cls, box)[Math.min(keep.idx, (settings.presets || []).length - 1)];
+    (same || $(".add-btn", box) || $("button", box))?.focus();
   }
 }
 function renderPresets() {
@@ -724,6 +743,8 @@ let recording = null;
 
 function renderHotkeys() {
   const box = $("#hk-list");
+  const at = document.activeElement;
+  const keep = at && box.contains(at) ? { action: at.dataset.action, reset: at.classList.contains("reset") } : null;
   const map = settings.hotkeys || {};
   box.textContent = "";
   for (const el of $$("[data-hk]")) { // the first-run guide
@@ -733,6 +754,7 @@ function renderHotkeys() {
     const row = document.createElement("div"); row.className = "row";
     const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = HK_LABELS[action];
     const key = document.createElement("button"); key.className = "hk-key";
+    key.dataset.action = action;
     key.textContent = recording === action ? "Press keys…" : pretty(map[action]);
     key.classList.toggle("off", !map[action]);
     key.classList.toggle("rec", recording === action);
@@ -740,12 +762,17 @@ function renderHotkeys() {
     row.append(lbl, key);
     if (defaults.hotkeys && (map[action] || "") !== (defaults.hotkeys[action] || "")) {
       const r = document.createElement("button");
-      r.className = "reset"; r.title = "Reset to default"; r.innerHTML = icon("reset");
+      r.className = "reset"; r.dataset.action = action; r.title = "Reset to default"; r.innerHTML = icon("reset");
       r.addEventListener("click", () => saveHotkey(action, defaults.hotkeys[action] || ""));
       row.classList.add("changed");
       lbl.after(r);
     }
     box.appendChild(row);
+  }
+  if (keep?.action) {
+    const btn = (keep.reset && $(`button.reset[data-action="${keep.action}"]`, box))
+      || $(`button.hk-key[data-action="${keep.action}"]`, box);
+    btn?.focus();
   }
 }
 function keyName(code) {
