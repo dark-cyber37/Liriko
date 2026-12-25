@@ -1,5 +1,6 @@
 //! Musixmatch desktop API (same anonymous-token flow the original lyrics-server uses).
 
+use crate::enrich::Fail;
 use crate::state::{Candidate, Shared, Track};
 use crate::util;
 use serde_json::Value;
@@ -22,11 +23,11 @@ fn cookie(sh: &Shared) -> String {
     sh.mxm.lock().unwrap().cookie.clone()
 }
 
-async fn token(sh: &Shared) -> Option<String> {
+async fn token(sh: &Shared) -> Result<String, Fail> {
     {
         let s = sh.mxm.lock().unwrap();
         if !s.token.is_empty() && s.expires_ms > util::now_ms() {
-            return Some(s.token.clone());
+            return Ok(s.token.clone());
         }
     }
     let resp = sh
@@ -39,20 +40,22 @@ async fn token(sh: &Shared) -> Option<String> {
         .header("User-Agent", "Mozilla/5.0")
         .send()
         .await
-        .ok()?;
+        .map_err(|_| Fail::Offline)?;
     remember_cookie(sh, &resp);
     if !resp.status().is_success() {
-        return None;
+        return Err(Fail::Refused);
     }
-    let v: Value = resp.json().await.ok()?;
-    let tok = v["message"]["body"]["user_token"].as_str()?.trim().to_string();
-    if tok.is_empty() || tok.starts_with("UpgradeOnly") {
-        return None;
-    }
+    let v: Value = resp.json().await.map_err(|_| Fail::Refused)?;
+    let tok = v["message"]["body"]["user_token"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with("UpgradeOnly"))
+        .ok_or(Fail::Refused)?
+        .to_string();
     let mut s = sh.mxm.lock().unwrap();
     s.token = tok.clone();
     s.expires_ms = util::now_ms() + TOKEN_TTL_MS;
-    Some(tok)
+    Ok(tok)
 }
 
 fn sanitize_plain(s: &str) -> String {
@@ -64,7 +67,7 @@ fn sanitize_plain(s: &str) -> String {
     cut.trim().to_string()
 }
 
-pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Option<Candidate> {
+pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Result<Option<Candidate>, Fail> {
     let tok = token(sh).await?;
     let dur = (t.duration_sec.round() as i64).to_string();
     let mut q: Vec<(&str, &str)> = vec![
@@ -92,18 +95,18 @@ pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Option<Candid
         .header("User-Agent", "Mozilla/5.0")
         .send()
         .await
-        .ok()?;
+        .map_err(|_| Fail::Offline)?;
     remember_cookie(sh, &resp);
     if resp.status().as_u16() == 401 {
         let mut s = sh.mxm.lock().unwrap();
         s.token.clear();
         s.expires_ms = 0;
-        return None;
+        return Err(Fail::Refused);
     }
     if !resp.status().is_success() {
-        return None;
+        return Err(Fail::Refused);
     }
-    let v: Value = resp.json().await.ok()?;
+    let v: Value = resp.json().await.map_err(|_| Fail::Refused)?;
     let calls = &v["message"]["body"]["macro_calls"];
     let track = &calls["matcher.track.get"]["message"]["body"]["track"];
     let name = track["track_name"].as_str().unwrap_or("");
@@ -113,7 +116,7 @@ pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Option<Candid
         || (!t.artist.is_empty() && !util::artist_match(&t.artist, artist))
         || !util::duration_match(t.duration_sec, length)
     {
-        return None;
+        return Ok(None);
     }
     let synced = calls["track.subtitles.get"]["message"]["body"]["subtitle_list"][0]["subtitle"]["subtitle_body"]
         .as_str()
@@ -131,9 +134,9 @@ pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Option<Candid
         }
     }
     if synced.is_none() && plain.is_none() && richsync.is_none() {
-        return None;
+        return Ok(None);
     }
-    Some(Candidate {
+    Ok(Some(Candidate {
         provider: "musixmatch".into(),
         label: format!("{name} — {artist}"),
         synced,
@@ -141,7 +144,7 @@ pub async fn fetch(sh: &Shared, t: &Track, want_richsync: bool) -> Option<Candid
         richsync,
         duration: length,
         instrumental: false,
-    })
+    }))
 }
 
 /// Word-by-word timings ("richsync"). Returns the raw JSON body.

@@ -447,17 +447,25 @@ pub fn needs_refresh(e: &CacheEntry, age_ms: i64, mxm: bool, karaoke: bool) -> b
     (!e.has_synced() && age_ms > 12 * HOUR) || (wants_words && age_ms > 72 * HOUR)
 }
 
-/// All matches for a song, plus why LRCLib's part is incomplete if it failed.
+/// All matches for a song, plus why part of the lookup is incomplete if a source failed.
 async fn lookup(sh: &Shared, t: &Track, karaoke: bool, mxm: bool) -> (Vec<Candidate>, Option<Fail>) {
-    let (mut cands, failed) = lrclib(&sh.http, t).await;
+    let (mut cands, mut failed) = lrclib(&sh.http, t).await;
     let has_synced = cands.iter().any(|c| c.synced.is_some());
     // Musixmatch (opt-in): fallback when LRCLib has nothing synced, or for word timings (karaoke).
     if mxm && (!has_synced || karaoke) {
-        if let Some(m) = crate::musixmatch::fetch(sh, t, karaoke).await {
-            if m.richsync.is_some() || !has_synced {
-                cands.insert(0, m);
-            } else {
-                cands.push(m);
+        match crate::musixmatch::fetch(sh, t, karaoke).await {
+            Ok(Some(m)) => {
+                if m.richsync.is_some() || !has_synced {
+                    cands.insert(0, m);
+                } else {
+                    cands.push(m);
+                }
+            }
+            Ok(None) => {}
+            Err(why) => {
+                if failed.is_none() {
+                    failed = Some(why);
+                }
             }
         }
     }
@@ -1055,7 +1063,7 @@ pub async fn search(sh: &Arc<Shared>, artist: String, title: String) -> Result<V
     let (karaoke, mxm) = sh.lookup_switches();
     if !title.is_empty() && mxm {
         let probe = Track { artist: artist.clone(), title: title.clone(), ..Default::default() };
-        if let Some(m) = crate::musixmatch::fetch(sh, &probe, karaoke).await {
+        if let Ok(Some(m)) = crate::musixmatch::fetch(sh, &probe, karaoke).await {
             list.insert(0, m);
         }
     }
@@ -1507,5 +1515,12 @@ mod tests {
         assert!(pick_target(Some("song-a"), "song-a").is_ok());
         assert!(pick_target(None, "song-a").is_ok(), "searching before playing still works");
         assert!(pick_target(Some("song-a"), "song-b").is_err(), "skipping to another song rejects stale pick");
+    }
+
+    #[test]
+    fn failed_musixmatch_next_to_plain_lyrics_retries_on_next_play() {
+        let e = refreshed(None, vec![cand(false, false, 180.0)], Some(Fail::Refused), 180.0, true, true);
+        assert!(e.incomplete);
+        assert!(needs_refresh(&e, 1_000, true, true), "failed Musixmatch does not freeze plain lyrics for 12h");
     }
 }
