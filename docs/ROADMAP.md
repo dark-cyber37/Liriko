@@ -11,9 +11,9 @@ editable shortcuts, tap sync, release channels.
 **0.3.0 / 0.3.1 / 0.3.2** (stable; 0.3.2 added Linux): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
 tests in CI, local crash report, and crash-safe settings.
-**0.4.0** *(in beta — `0.4.0-beta.5` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with your own key,
-lookups and translation that retry by themselves, auto-update, simpler tray menu,
-remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide, and security/accessibility hardening.
+**0.4.0** *(in beta — `0.4.0-beta.6` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with the user's own key,
+lookups and translation that retry automatically, auto-update, simpler tray menu,
+remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide (English & Bahasa Indonesia), refreshed brand/tray icons, and security/accessibility hardening.
 Moved on to 0.5: offline Indian scripts, Azure usage left, taskbar ticker, lyrics library, listening stats, and app translations.
 What is being worked on right now: [HANDOFF.md](HANDOFF.md).
 
@@ -27,7 +27,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** *(in beta)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide ✓ · Azure Translator with your own key ✓ |
+| **0.4** *(in beta — beta.6)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide (EN + ID) ✓ · Azure Translator (user's own key) ✓ · Refreshed icons ✓ |
 | **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Spotify account link |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
@@ -90,7 +90,7 @@ Liriko updates itself, following its channel (stable / beta / dev).
 - Risk: dev builds update often; make "ask before installing" the default.
 
 ### Simpler tray menu · S ✓ done
-Tray menu down to what you need while a song plays (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
+Tray menu trimmed to essential playback controls (18 items → 6): Hide lyrics, Next match, Look ▸ (layout + saved looks), Unlock to move, Settings, Quit. Left-click the icon shows/hides lyrics, double-click opens Settings.
 
 ---
 
@@ -150,7 +150,7 @@ Browse and install looks other people made, right in Settings.
 ## 0.6 — Lyrics craft
 
 ### Built-in lyrics editor · L
-A window to fix lyrics yourself: play along and tap lines in, drag line/word timings on a timeline, edit text.
+A dedicated window for fixing lyrics: play along and tap lines in, drag line/word timings on a timeline, edit text.
 - Import/export `.lrc` and enhanced LRC (word tags); edits are saved to the song's cache.
 - Shares the timing logic with tap sync; later the place to review AI alignment.
 
@@ -184,7 +184,7 @@ Hold Ctrl and hover a word: reading, romanization and an English meaning.
 - Word splitting for Chinese/Japanese needs the analyzer; space-separated languages are easy.
 
 ### Learn mode · L
-Learn the language of the songs you listen to.
+Learn languages from played songs.
 - Save a word or line while it plays (Ctrl-hover → Save); keeps reading, meaning, the line and the song.
 - Flashcards with spaced repetition; review in a small window, optionally while the song plays.
 - Highlights saved words when they come back in other songs.
