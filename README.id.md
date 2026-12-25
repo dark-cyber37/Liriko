@@ -68,6 +68,11 @@
   </tr>
 </table>
 
+<p align="center">
+  <img alt="Liriko Settings — tab Theme dengan pratinjau langsung" src="assets/screenshots/settings.png"><br>
+  <b>Tema kustom &amp; pratinjau langsung</b> — pilih tema awal, atur latar belakang dan bingkai, lalu bagikan tampilan sebagai JSON.
+</p>
+
 ## Mulai dalam 30 detik
 
 1. **Unduh & jalankan** `Liriko_x.y.z_x64-setup.exe` dari **[rilis terbaru](../../releases/latest)**.
