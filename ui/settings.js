@@ -351,7 +351,13 @@ function showUpdate(u) {
       pill = document.createElement("button");
       pill.id = "upd-pill";
       pill.className = "upd-pill";
-      pill.addEventListener("click", () => invoke("open_release", { url: upd.url }).catch(() => {}));
+      pill.addEventListener("click", () => {
+        clearSearch();
+        showTab("window");
+        $("#upd-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const target = !$("#upd-install").hidden ? $("#upd-install") : $("#upd-get");
+        target?.focus({ preventScroll: true });
+      });
       $("#about").appendChild(pill);
     }
     pill.textContent = `Update: ${upd.latest}`;
