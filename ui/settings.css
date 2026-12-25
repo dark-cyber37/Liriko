@@ -355,11 +355,22 @@ mark { background: color-mix(in srgb, var(--accent) 35%, transparent); color: in
 .win[data-layout="stage"] .pv-classic { display: none; }
 .win[data-layout="stage"] .pv-stage { display: block; }
 #pv-col { position: absolute; left: 0; right: 0; top: 0; display: flex; flex-direction: column; transition: transform .5s cubic-bezier(.22,.8,.24,1); }
+.desk.bright {
+  background:
+    radial-gradient(90% 70% at 80% 10%, rgba(255, 255, 255, .7), transparent 60%),
+    linear-gradient(155deg, #e5effa 0%, #f6efe4 55%, #d6e4f2 100%);
+}
+.desk.bright .win { border-color: rgba(0, 0, 0, .18); }
 .pv-tag {
   position: absolute; top: 22px; left: 22px; padding: 1px 9px; border-radius: 99px;
   font-size: 11.5px; color: rgba(255,255,255,.8); background: rgba(0,0,0,.4);
 }
 .pv-tag.live { color: #032c25; background: #6cffd4; }
+.pv-bg {
+  position: absolute; top: 22px; right: 22px; padding: 1px 9px; border-radius: 99px; border: 0; cursor: pointer;
+  font-size: 11.5px; color: rgba(255,255,255,.85); background: rgba(0,0,0,.42);
+}
+.pv-bg:hover { background: rgba(0,0,0,.62); }
 
 .nowcard {
   display: flex; align-items: center; gap: 12px; padding: 12px;

@@ -427,6 +427,12 @@ function showPower() {
   }).catch(() => {});
 }
 
+$("#pv-bg").addEventListener("click", (e) => {
+  const bright = $("#desk").classList.toggle("bright");
+  e.currentTarget.setAttribute("aria-pressed", String(bright));
+  e.currentTarget.textContent = bright ? "Dark bg" : "Bright bg";
+});
+
 // ---------- light / dark for this window ----------
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 function applyUiTheme() {
