@@ -624,6 +624,12 @@ function openShare(mode) {
   (exp ? $("#share-go") : text).focus();
 }
 function closeShare() { share.hidden = true; }
+$("#theme-save-look").addEventListener("click", () => {
+  clearSearch();
+  showTab("look");
+  $("#save-look").hidden = false;
+  $("#look-name").focus();
+});
 $("#look-export").addEventListener("click", () => openShare("export"));
 $("#look-import").addEventListener("click", () => openShare("import"));
 $("#share-close").addEventListener("click", closeShare);
