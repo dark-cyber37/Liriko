@@ -177,6 +177,7 @@ html, body {
   filter: var(--halo);
 }
 .move #hint { display: block; }
+[data-valign="top"].move #hint { top: auto; bottom: 8px; }
 #hint button {
   margin-left: 8px;
   font: 600 12px var(--sub-font);

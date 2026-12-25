@@ -240,6 +240,9 @@ document.addEventListener("mousedown", (e) => {
   invoke("start_drag").catch(() => {});
 });
 $("#lock").addEventListener("click", () => invoke("lock_window").catch(() => {}));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && settings.moveMode) invoke("lock_window").catch(() => {});
+});
 
 // ---------- Ctrl + hover toolbar ----------
 let interactive = false;

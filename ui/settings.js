@@ -632,8 +632,22 @@ $("#theme-save-look").addEventListener("click", () => {
 });
 $("#look-export").addEventListener("click", () => openShare("export"));
 $("#look-import").addEventListener("click", () => openShare("import"));
+function trapModal(dialog, onClose, dismissBackdrop = false) {
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+    if (e.key !== "Tab") return;
+    const focusable = $$("button, input, textarea, [tabindex]:not([tabindex='-1'])", dialog)
+      .filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  if (dismissBackdrop) dialog.addEventListener("click", (e) => { if (e.target === dialog) onClose(); });
+}
 $("#share-close").addEventListener("click", closeShare);
-share.addEventListener("keydown", (e) => { if (e.key === "Escape") closeShare(); });
+trapModal(share, closeShare, true);
+trapModal($("#guide"), closeGuide, false);
 $("#share-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#share-text");
