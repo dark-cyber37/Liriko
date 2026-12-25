@@ -29,7 +29,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
 | **0.4** *(in beta — beta.6)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide (EN + ID) ✓ · Azure Translator (user's own key) ✓ · Refreshed icons ✓ |
 | **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
-| **0.6** | Lyrics craft | Lyrics editor · Share fixes to LRCLib · Direct player integrations (exact track metadata) |
+| **0.6** | Lyrics craft | Local lyrics folder & manual entry · Lyrics editor (line + word tap-sync) · Share fixes to LRCLib · Direct player integrations (exact track metadata) |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |
 | **0.8** | Audio + AI | Audio capture · Auto-fix timing · AI word alignment · Lyrics from audio |
 | **1.0** | Public launch | Opt-in unofficial sources · Microsoft Store · winget · privacy page · website + demo |
@@ -38,7 +38,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 Shared building blocks are built once and reused:
 - **Lyrics library** (0.5) → listening stats, quote images, learn mode.
 - **Local lyrics server** (0.5) → OBS overlay, second screen, later a phone remote.
-- **Lyrics editor** (0.6) → LRCLib sharing, reviewing AI results in 0.8.
+- **Local lyrics folder & editor** (0.6) → manual lyrics, editable `.lrc` files, LRCLib sharing, reviewing AI results in 0.8.
 - **Japanese dictionary** (0.7) → furigana, kanji romaji offline, word meanings, learn mode.
 - **Audio capture + model manager** (0.8) → auto-fix timing, AI alignment, transcription.
 
@@ -149,10 +149,16 @@ Browse and install looks other people made, right in Settings.
 
 ## 0.6 — Lyrics craft
 
+### Local lyrics folder & manual lyrics entry · S–M
+Store and load lyrics as plain `.lrc` / enhanced `.lrc` files in a user-chosen folder on disk (instead of only the internal cache), and allow adding lyrics manually for any song.
+- **Editable local files:** Liriko checks the local lyrics folder first, so edits made in any text editor persist and take priority over online sources. Includes a "Save to local folder" action for any loaded song.
+- **Manual lyrics entry:** Paste or type lyrics for a playing song (plain or timed `.lrc`) when online sources have no match or the wrong version, and save directly to the local folder.
+- **Fallback word-by-word fill:** Line-synced local or manually added lyrics automatically receive Liriko's built-in syllable-based word fill (introduced in 0.3), enhanced with pause/punctuation weighting so untimed words flow naturally without requiring external word timings.
+
 ### Built-in lyrics editor · L
-A dedicated window for fixing lyrics: play along and tap lines in, drag line/word timings on a timeline, edit text.
-- Import/export `.lrc` and enhanced LRC (word tags); edits are saved to the song's cache.
-- Shares the timing logic with tap sync; later the place to review AI alignment.
+A dedicated window for fixing lyrics: play along and tap lines or individual words in, drag line/word timings on a timeline, and edit text.
+- Import/export `.lrc` and enhanced LRC (word-level `<mm:ss.xx>` tags); edits save directly to the local lyrics folder.
+- Lets users turn plain or manually added lyrics into line-synced or word-synced lyrics by tapping along; later serves as the place to review AI word alignment from 0.8.
 
 ### Share fixes to LRCLib · M
 Upload corrected synced lyrics so every LRCLib user gets them.
