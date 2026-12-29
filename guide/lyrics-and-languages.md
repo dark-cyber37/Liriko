@@ -10,13 +10,11 @@ Everything about finding lyrics, fixing timing, romanization, and translation is
 
 By default, Liriko looks up synced lyrics on **LRCLib**. Once a song's lyrics are loaded, they are cached on your PC so they appear right away the next time you play that song.
 
-Liriko also asks **Musixmatch** when LRCLib has no synced lyrics, or for word timing while **Word-by-word fill** is on:
+You can also turn on **Musixmatch** under **Online sources**:
 
 - Gives you more songs and **word-by-word timing** (for the word-by-word fill effect).
 - Sends the song title and artist to Musixmatch.
-- It is not an official API and may stop working.
-
-In 0.3.2, Musixmatch and Google Translate can't be switched off. From 0.4 on, both are off until you turn them on.
+- Marked **Unofficial** because it is not an official API and may stop working.
 
 ## Wrong or missing lyrics
 
@@ -53,12 +51,23 @@ Kanji can have different readings depending on context, so offline Japanese roma
 
 ## Translation
 
-Liriko uses **Google Translate** for the English translation and to romanize scripts not handled offline, such as Thai, Arabic, or Devanagari:
+To translate lyrics into English, turn on **Google Translate** under **Online sources**:
 
-- Sends the lyric lines to Google.
-- It is not an official API and may stop working.
+- Sends the lyric lines to Google for **English translation** and romanization (including scripts not handled offline, such as Thai, Arabic, or Devanagari).
+- Marked **Unofficial** because it is not an official API and may stop working.
 
-Two options under **Language** control the translation:
+### Azure Translator (your own key)
+
+Google sometimes refuses requests for hours. **Azure Translator** is an official Microsoft service with a free plan of 2 million characters a month, far more than most people listen to.
+
+1. Sign in to the [Azure portal](https://portal.azure.com) and create a **Translator** resource with the pricing tier **Free F0**.
+2. Open the resource, then **Keys and Endpoint**. Copy **KEY 1** and the **Location/Region**.
+3. In Liriko, turn on **Azure Translator** under **Online sources**, paste both and press **Save**. Liriko checks the key with one tiny translation.
+
+- Liriko asks Azure first. **Google Translate** is only asked when it is on too and Azure couldn't answer.
+- The key is saved only on your PC, encrypted on Windows. **Change** replaces it (paste the key again to change only the region), **Remove** deletes it.
+
+Once **Google Translate** or **Azure Translator** is on, two extra options appear under **Language**:
 
 - **English translation**: Turns the translated line on or off.
 - **Don't translate**: Skip translation for languages you already understand. Type a language code (for example `en`, `id`, `ms`) and press **Enter** to add it; click the **×** on a chip to remove it.

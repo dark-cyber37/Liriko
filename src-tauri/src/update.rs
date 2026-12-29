@@ -193,7 +193,7 @@ pub fn feed_url() -> Option<String> {
 pub fn remote_is_newer(chan: &str, current_label: &str, remote: &str) -> bool {
     match chan {
         "dev" => {
-            let num = |s: &str| s.rsplit(|c: char| c == '.' || c == '#').next().and_then(|n| n.trim().parse::<u64>().ok());
+            let num = |s: &str| s.rsplit(['.', '#']).next().and_then(|n| n.trim().parse::<u64>().ok());
             match (remote.contains("-dev."), num(remote), num(current_label)) {
                 (true, Some(r), Some(c)) => r > c,
                 _ => false,

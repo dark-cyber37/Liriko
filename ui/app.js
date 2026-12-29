@@ -3,6 +3,7 @@ const { invoke } = window.__TAURI__.core;
 
 // Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
 addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("securitypolicyviolation", (e) => invoke("log_error", { message: `CSP blocked ${e.effectiveDirective}: ${e.blockedURI || "inline"}` }).catch(() => {}));
 addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
@@ -18,6 +19,7 @@ let statusTimer = null;
 const $ = (s) => document.querySelector(s);
 const body = document.body;
 const statusEl = $("#status");
+const toolsOff = $("#tools-off");
 const box = $("#box");
 const kstage = $("#kstage");
 const card = $("#card");
@@ -46,7 +48,12 @@ function setStatus(text, fadeAfterMs) {
   clearTimeout(statusTimer);
   statusEl.classList.remove("fade");
   statusEl.textContent = text || "";
-  if (text && fadeAfterMs) statusTimer = setTimeout(() => statusEl.classList.add("fade"), fadeAfterMs);
+  if (!text || !fadeAfterMs) return;
+  statusTimer = setTimeout(() => {
+    statusEl.classList.add("fade");
+    // Then drop the text too: while it is there, the frame and the hover area stay (reportHitRect).
+    statusTimer = setTimeout(() => { statusEl.textContent = ""; }, 600); // the fade in style.css
+  }, fadeAfterMs);
 }
 
 function songLabel() {
@@ -139,12 +146,18 @@ function sourceLabel() {
 function onLyrics(p) {
   const prev = lyr;
   lyr = p || { status: "idle", lines: [], offset: 0 };
+  if (typeof toolsOff !== "undefined" && toolsOff) {
+    const off = Number(lyr.offset || 0);
+    toolsOff.hidden = Math.abs(off) < 0.005;
+    toolsOff.textContent = `${off > 0 ? "+" : ""}${off.toFixed(2)}s`;
+  }
   classic.reset();
   if (!track || lyr.trackId !== track.id) return;
   const fresh = prev.trackId !== lyr.trackId || prev.status !== lyr.status || prev.candidateIndex !== lyr.candidateIndex;
   if (!fresh) return; // translation arrived or offset changed: no message
   if (lyr.status === "loading") setStatus(`Looking for lyrics: ${songLabel()}`);
   else if (lyr.status === "none") setStatus(`No lyrics found for ${songLabel()}`, 5000);
+  else if (lyr.status === "trying") setStatus(R.TRYING_TEXT, 5000);
   else if (lyr.status === "ok") {
     const extra = lyr.candidateCount > 1 ? `, match ${lyr.candidateIndex + 1} of ${lyr.candidateCount}` : "";
     setStatus(settings.miniMode ? "" : `${songLabel()} (${sourceLabel()}${extra})`, 3500);
@@ -233,6 +246,9 @@ document.addEventListener("mousedown", (e) => {
   invoke("start_drag").catch(() => {});
 });
 $("#lock").addEventListener("click", () => invoke("lock_window").catch(() => {}));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && settings.moveMode) invoke("lock_window").catch(() => {});
+});
 
 // ---------- Ctrl + hover toolbar ----------
 let interactive = false;
@@ -276,6 +292,8 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
   await listen("settings", (e) => applySettings(e.payload));
   await listen("art", (e) => { art = e.payload; applyArt(); });
   await listen("toast", (e) => setStatus(String(e.payload || ""), 1800));
+  await listen("google_pause", (e) => setStatus(R.googlePauseText(e.payload), 6000));
+  await listen("azure_problem", (e) => { if (e.payload) setStatus(e.payload, 6000); });
   await listen("hover", (e) => body.classList.toggle("hovered", !!e.payload));
   await listen("fullscreen", (e) => body.classList.toggle("fullscreen", !!e.payload));
   await listen("low_power", (e) => { lowPower = !!e.payload; body.classList.toggle("low-power", lowPower); });

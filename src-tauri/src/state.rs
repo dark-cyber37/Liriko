@@ -20,6 +20,12 @@ pub struct Settings {
     pub hover_hide: bool,
     pub romanize: bool,
     pub translate: bool,
+    /// Unofficial sources, off until the user turns them on (they can break or be blocked).
+    /// Musixmatch: more lyrics and word timings. Google: online romanization + translation.
+    pub musixmatch: bool,
+    pub google: bool,
+    /// Azure Translator with the user's own key (the key itself is in azure.key).
+    pub azure: bool,
     pub karaoke: bool,
     pub always_on_top: bool,
     pub paused: bool,
@@ -100,6 +106,9 @@ impl Default for Settings {
             hover_hide: true,
             romanize: true,
             translate: true,
+            musixmatch: false,
+            google: false,
+            azure: false,
             karaoke: true,
             always_on_top: true,
             paused: false,
@@ -251,7 +260,7 @@ pub struct Line {
 #[serde(rename_all = "camelCase")]
 pub struct LyricsPayload {
     pub track_id: String,
-    /// "idle" | "loading" | "ok" | "none"
+    /// "idle" | "loading" | "ok" | "none" | "trying" (the lookup failed, it is tried again)
     pub status: String,
     pub provider: String,
     pub label: String,
@@ -289,6 +298,8 @@ pub struct Candidates {
     pub track_id: String,
     pub list: Vec<Candidate>,
     pub index: usize,
+    /// The list is empty because the lookup failed, not because there are no lyrics.
+    pub trying: bool,
 }
 
 pub struct MxmSession {
@@ -311,6 +322,13 @@ pub struct TrayItems {
     pub paused: CheckMenuItem<Wry>,
 }
 
+#[derive(Default)]
+pub struct SearchResults {
+    /// Song playing when the search started, so "Use" won't save to a later song.
+    pub track_id: Option<String>,
+    pub list: Vec<Candidate>,
+}
+
 pub struct Shared {
     pub settings: Mutex<Settings>,
     pub track: Mutex<Option<Track>>,
@@ -325,7 +343,7 @@ pub struct Shared {
     /// Last time the overlay window was moved (for snap-to-edges after a drag).
     pub last_move: Mutex<Option<Instant>>,
     /// Results of the last manual lyrics search.
-    pub search: Mutex<Vec<Candidate>>,
+    pub search: Mutex<SearchResults>,
     /// Registered global shortcut id -> action.
     pub hotkey_ids: Mutex<HashMap<u32, String>>,
     /// Battery saver active right now (see power.rs).
@@ -334,21 +352,47 @@ pub struct Shared {
     pub data_dir: PathBuf,
 }
 
-/// Read a JSON file. None when it doesn't exist yet (first run). A file that exists
-/// but is not valid JSON (cut off by a crash) is backed up first, then treated as missing.
-fn read_json(path: &Path) -> Option<serde_json::Value> {
-    let text = std::fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&text) {
-        Ok(v) => Some(v),
-        Err(_) => {
-            keep_bad_copy(path);
-            None
-        }
+/// Settings saved before the source switches existed: those users already had
+/// Musixmatch and Google working, so keep them on. New installs start with both off.
+pub fn migrate_sources(v: &mut serde_json::Value) {
+    let Some(obj) = v.as_object_mut() else { return };
+    for key in ["musixmatch", "google"] {
+        obj.entry(key).or_insert(serde_json::Value::Bool(true));
     }
 }
 
-fn keep_bad_copy(path: &Path) {
-    crate::util::keep_bad_copy(path);
+/// Text of a file saved by hand in any common encoding: UTF-8 with or without a BOM
+/// (Notepad "UTF-8 with BOM", PowerShell 5), or UTF-16 with a BOM (Notepad "Unicode").
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    let utf16 = |rest: &[u8], le: bool| {
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| if le { u16::from_le_bytes(*c) } else { u16::from_be_bytes(*c) })
+            .collect();
+        String::from_utf16(&units).ok()
+    };
+    match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok(),
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, true),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, false),
+        _ => String::from_utf8(bytes.to_vec()).ok(),
+    }
+}
+
+/// Read a JSON file. None when it doesn't exist yet (first run). A file that exists
+/// but can't be read as JSON (cut off by a crash, odd encoding) is backed up first,
+/// then treated as missing, so the next save never destroys the only copy.
+fn read_json(path: &Path) -> Option<serde_json::Value> {
+    let bytes = std::fs::read(path).ok()?;
+    match decode_text(&bytes).and_then(|t| serde_json::from_str(&t).ok()) {
+        Some(v) => Some(v),
+        None => {
+            crate::util::keep_bad_copy(path);
+            None
+        }
+    }
 }
 
 /// settings.json is valid JSON but doesn't fit Settings (e.g. one value has the wrong
@@ -389,6 +433,12 @@ fn salvage_settings(v: &serde_json::Value) -> Settings {
 }
 
 impl Shared {
+    /// (karaoke, musixmatch): what a lyrics lookup should ask for right now.
+    pub fn lookup_switches(&self) -> (bool, bool) {
+        let s = self.settings.lock().unwrap();
+        (s.karaoke, s.musixmatch)
+    }
+
     pub fn low_power(&self) -> bool {
         self.low_power.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -399,6 +449,7 @@ impl Shared {
             None => Settings::default(),
             Some(mut v) => {
                 migrate_look(&mut v);
+                migrate_sources(&mut v);
                 if let Some(list) = v.get_mut("presets").and_then(|p| p.as_array_mut()) {
                     for p in list {
                         if let Some(look) = p.get_mut("look") {
@@ -407,7 +458,7 @@ impl Shared {
                     }
                 }
                 serde_json::from_value(v.clone()).unwrap_or_else(|_| {
-                    keep_bad_copy(&path);
+                    crate::util::keep_bad_copy(&path);
                     salvage_settings(&v)
                 })
             }
@@ -437,7 +488,7 @@ impl Shared {
         read_json(&path)
             .map(|v| {
                 serde_json::from_value(v).unwrap_or_else(|_| {
-                    keep_bad_copy(&path);
+                    crate::util::keep_bad_copy(&path);
                     HashMap::new()
                 })
             })
@@ -484,7 +535,8 @@ mod tests {
         crate::util::write_atomic(&f, b"one").unwrap();
         crate::util::write_atomic(&f, b"two").unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
-        assert!(!d.join("settings.json.tmp").exists());
+        let left: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(left.is_empty(), "no temp files left behind");
     }
 
     #[test]
@@ -515,6 +567,40 @@ mod tests {
         assert_eq!(s.presets.len(), 1);
         assert_eq!(s.presets[0].name, "Mine");
         assert!(d.join("settings.bad.json").exists());
+    }
+
+    #[test]
+    fn unofficial_sources_off_for_new_installs_kept_for_existing_users() {
+        let fresh = Settings::default();
+        assert!(!fresh.musixmatch && !fresh.google, "new installs: LRCLib + offline only");
+
+        let d = temp_dir("sources");
+        std::fs::write(d.join("settings.json"), r#"{"fontScale": 1.2}"#).unwrap();
+        let old = Shared::load_settings(&d);
+        assert!(old.musixmatch && old.google, "0.3 users keep what already worked");
+
+        std::fs::write(d.join("settings.json"), r#"{"musixmatch": false, "google": true}"#).unwrap();
+        let chosen = Shared::load_settings(&d);
+        assert!(!chosen.musixmatch && chosen.google, "a saved choice is never overridden");
+    }
+
+    #[test]
+    fn hand_edited_files_in_other_encodings_still_load() {
+        let d = temp_dir("encodings");
+        let json = r#"{"layout": "stage"}"#;
+        let mut bom = vec![0xEF, 0xBB, 0xBF];
+        bom.extend_from_slice(json.as_bytes());
+        std::fs::write(d.join("settings.json"), &bom).unwrap();
+        assert_eq!(Shared::load_settings(&d).layout, "stage", "UTF-8 with BOM");
+
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend(json.encode_utf16().flat_map(|u| u.to_le_bytes()));
+        std::fs::write(d.join("settings.json"), &utf16).unwrap();
+        assert_eq!(Shared::load_settings(&d).layout, "stage", "UTF-16 (Notepad Unicode)");
+
+        std::fs::write(d.join("settings.json"), [0xC3, 0x28, 0x7B]).unwrap();
+        let _ = Shared::load_settings(&d);
+        assert!(d.join("settings.bad.json").exists(), "unreadable bytes are backed up, not overwritten");
     }
 
     #[test]

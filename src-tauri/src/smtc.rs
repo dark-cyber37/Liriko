@@ -110,7 +110,7 @@ fn pick_best(mgr: &Manager) -> windows::core::Result<Option<(Track, Session)>> {
             if t.source_app == current_app {
                 rank += 1;
             }
-            if best.as_ref().map_or(true, |(r, _, _)| rank > *r) {
+            if best.as_ref().is_none_or(|(r, _, _)| rank > *r) {
                 best = Some((rank, t, s));
             }
         }

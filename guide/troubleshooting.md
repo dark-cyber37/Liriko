@@ -11,6 +11,7 @@
 3. **Fullscreen app on the same screen**: If **Hide during fullscreen apps** is on (Settings → **Window**), Liriko hides while a fullscreen game or video is in front on that monitor.
 4. **Song not found**: Point at the tray icon (or check Settings → **Lyrics → Current source**) to see if Liriko found anything.
    - Try **Search yourself** in Settings → **Lyrics** (try searching with just the song title, or the title in its original language).
+   - Turn on **Musixmatch** under Settings → **Lyrics → Online sources** for a wider catalog.
 
 ## Wrong lyrics or timing
 
@@ -20,8 +21,8 @@
 ## Wrong or missing romaji / translation
 
 - **Japanese kanji showing wrong or missing romaji**: Open Settings → **Lyrics → Japanese dictionary**. If a **Download** button is shown, download the dictionary (~10 MB) so kanji readings work offline.
-- **Other scripts (Thai, Arabic, Devanagari, etc.) or no translation**: These come from Google Translate, so check that you're online and that **English translation** is on in Settings → **Lyrics**.
-- **Unofficial sources stopped working**: Both **Musixmatch** and **Google Translate** are unofficial APIs and can occasionally be rate-limited or stop working. In 0.3.2 they can't be turned off; 0.4 adds a switch for each, so you can use LRCLib + offline romanization only.
+- **Other scripts (Thai, Arabic, Devanagari, etc.) or no translation**: Turn on **Google Translate** under Settings → **Lyrics → Online sources**, then make sure **English translation** is on.
+- **Unofficial sources stopped working**: Both **Musixmatch** and **Google Translate** are unofficial APIs and can occasionally be rate-limited or stop working. You can turn them off anytime in Settings → **Lyrics → Online sources** and use LRCLib + offline romanization.
 
 ## Liriko doesn't show in screenshots or recordings
 

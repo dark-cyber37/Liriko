@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod azure;
 #[cfg(windows)]
 mod contrast;
 mod discord;
@@ -7,6 +8,7 @@ mod enrich;
 mod hotkeys;
 mod hover;
 mod jadict;
+mod lang;
 #[cfg(target_os = "linux")]
 mod linux;
 mod log;
@@ -132,23 +134,30 @@ pub fn refresh_tray(app: &AppHandle, sh: &Shared) {
         (l.status.clone(), l.label.clone())
     };
     let title = sh.current_track().map(|t| t.title).unwrap_or_default();
-    let (icon, tip): (&[u8], String) = if paused {
-        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
-    } else {
-        match status.as_str() {
-            "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
-            "loading" => (TRAY_ON, format!("Liriko: looking for lyrics for {title}")),
-            "none" => (TRAY_OFF, format!("Liriko: no lyrics found for {title}")),
-            _ => (TRAY_OFF, "Liriko: waiting for music".into()),
-        }
-    };
+    let (icon, tip) = tray_look(paused, &status, &label, &title);
     if let Ok(img) = tauri::image::Image::from_bytes(icon) {
         let _ = tray.set_icon(Some(img));
     }
+    let _ = tray.set_tooltip(Some(tip));
+}
+
+/// The tray's icon and tooltip for a lyrics status.
+fn tray_look(paused: bool, status: &str, label: &str, title: &str) -> (&'static [u8], String) {
+    let (icon, tip): (&[u8], String) = if paused {
+        (TRAY_HIDDEN, "Liriko: lyrics hidden".into())
+    } else {
+        match status {
+            "ok" => (TRAY_ON, format!("Liriko: {}", if label.is_empty() { title } else { label })),
+            "loading" => (TRAY_ON, format!("Liriko: looking for lyrics for {title}")),
+            "none" => (TRAY_OFF, format!("Liriko: no lyrics found for {title}")),
+            "trying" => (TRAY_OFF, "Liriko: Can't reach the lyrics services. Trying again by itself.".into()),
+            _ => (TRAY_OFF, "Liriko: waiting for music".into()),
+        }
+    };
     // second line teaches the clicks (Windows tooltips are cut at ~127 characters)
     let hint = if paused { "Click to show lyrics · Double-click: Settings" } else { "Click to hide lyrics · Double-click: Settings" };
     let first: String = tip.chars().take(120 - hint.len().min(60)).collect();
-    let _ = tray.set_tooltip(Some(format!("{first}\n{hint}")));
+    (icon, format!("{first}\n{hint}"))
 }
 
 pub fn toggle_layout(s: &mut Settings) {
@@ -258,6 +267,8 @@ pub fn update_settings(app: &AppHandle, sh: &Arc<Shared>, f: impl FnOnce(&mut Se
     if old.romanize != new.romanize
         || old.translate != new.translate
         || old.latin_first != new.latin_first
+        || old.google != new.google
+        || old.azure != new.azure
         || old.excluded_langs != new.excluded_langs
     {
         lyrics::refresh_current(app, sh);
@@ -453,7 +464,7 @@ async fn search_lyrics(
     artist: String,
     title: String,
 ) -> Result<Vec<lyrics::SearchHit>, String> {
-    Ok(lyrics::search(sh.inner(), artist, title).await)
+    lyrics::search(sh.inner(), artist, title).await
 }
 
 #[tauri::command]
@@ -555,6 +566,43 @@ fn log_error(window: tauri::WebviewWindow, message: String) {
 #[tauri::command]
 fn crash_report() -> String {
     log::report()
+}
+
+/// When Liriko may ask Google again (ms since 1970), or null when it isn't pausing.
+#[tauri::command]
+fn google_pause() -> Option<i64> {
+    enrich::pause_until()
+}
+
+/// Azure row in Settings. The key itself never goes back to a window.
+#[tauri::command]
+fn azure_state() -> serde_json::Value {
+    let a = &azure::AZURE;
+    serde_json::json!({ "saved": a.has_key(), "region": a.region(), "problem": a.problem().map(|p| p.text()) })
+}
+
+/// Check a key with one tiny translation, then keep it. A key Azure rejects is not saved.
+#[tauri::command]
+async fn azure_save(app: AppHandle, sh: State<'_, Arc<Shared>>, key: String, region: String) -> Result<String, String> {
+    let key = azure::Key::new(&key, &region)?;
+    let answer = azure::try_key(&key).await;
+    if answer == Err(azure::Problem::Key) {
+        return Err(azure::Problem::Key.text().into());
+    }
+    azure::save(Some(key))?;
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(match answer {
+        Ok(true) => "Saved. The key works.".into(),
+        Ok(false) => "Saved, but not checked: no connection to Azure.".into(),
+        Err(p) => format!("Saved. {}", p.text()),
+    })
+}
+
+#[tauri::command]
+fn azure_remove(app: AppHandle, sh: State<'_, Arc<Shared>>) -> Result<(), String> {
+    azure::save(None)?;
+    lyrics::refresh_current(&app, sh.inner());
+    Ok(())
 }
 
 /// Japanese dictionary row in Settings.
@@ -697,6 +745,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             log::write("LINUX", &linux::describe());
             jadict::init(&data_dir);
+            azure::init(&data_dir);
 
             let settings = Shared::load_settings(&data_dir);
             let offsets = Shared::load_offsets(&data_dir);
@@ -716,7 +765,7 @@ fn main() {
                 hit_rect: Mutex::new(None),
                 tray: Mutex::new(None),
                 last_move: Mutex::new(None),
-                search: Mutex::new(Vec::new()),
+                search: Mutex::new(state::SearchResults::default()),
                 hotkey_ids: Mutex::new(Default::default()),
                 low_power: Default::default(),
                 http,
@@ -831,6 +880,10 @@ fn main() {
             window_info,
             power_state,
             dict_status,
+            google_pause,
+            azure_state,
+            azure_save,
+            azure_remove,
             log_error,
             update_state,
             update_check,
@@ -859,5 +912,14 @@ mod tests {
         assert_eq!(option_action("--settings"), Some("settings"));
         assert_eq!(option_action("--autostart"), None);
         assert_eq!(option_action("toggle"), None);
+    }
+
+    #[test]
+    fn the_tray_tells_a_failed_lookup_from_no_lyrics() {
+        let first_line = |status| tray_look(false, status, "", "Song").1.lines().next().unwrap().to_string();
+        assert_eq!(first_line("trying"), "Liriko: Can't reach the lyrics services. Trying again by itself.");
+        assert_eq!(first_line("none"), "Liriko: no lyrics found for Song");
+        assert_eq!(first_line("ok"), "Liriko: Song");
+        assert!(tray_look(false, "trying", "", "Song").1.chars().count() < 128, "Windows cuts longer tooltips");
     }
 }

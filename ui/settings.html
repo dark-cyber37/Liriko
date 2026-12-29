@@ -242,8 +242,8 @@
         <h2>Share</h2>
         <div class="card">
           <div class="row">
-            <div class="lbl">Share a look<small>Copy the current look as text, or paste one someone sent you.</small></div>
-            <div class="btns"><button class="btn" id="look-export">Copy look</button><button class="btn" id="look-import">Paste look</button></div>
+            <div class="lbl">Save or share this look<small>Save to your looks, copy as text, or paste one someone sent you.</small></div>
+            <div class="btns"><button class="btn accent" id="theme-save-look">Save look</button><button class="btn" id="look-export">Copy look</button><button class="btn" id="look-import">Paste look</button></div>
           </div>
         </div>
 
@@ -273,8 +273,41 @@
           </div>
           <div class="row">
             <div class="lbl">Current source<small id="source">Nothing loaded yet</small></div>
-            <button id="next" class="btn">Try next match</button>
+            <button id="next" class="btn">Next match</button>
           </div>
+        </div>
+
+        <h2>Online sources</h2>
+        <div class="card">
+          <label class="row" data-key-row="musixmatch">
+            <div class="lbl"><span>Musixmatch <span class="tag">Unofficial</span></span><small>More songs and word-by-word timing. Sends the song title and artist to Musixmatch. Not an official API: it may stop working.</small></div>
+            <input type="checkbox" class="switch" data-key="musixmatch">
+          </label>
+          <label class="row" data-key-row="azure">
+            <div class="lbl"><span>Azure Translator</span><small>English translation and better romanization with your own free key. Official Microsoft service, asked before Google. Sends the lyric lines to Microsoft.</small></div>
+            <input type="checkbox" class="switch" data-key="azure">
+          </label>
+          <div class="row stack" id="azure-row" data-show-if="azure=true">
+            <div class="lbl">Azure key<small id="azure-note">From your Translator resource in the Azure portal, under Keys and Endpoint. Region example: southeastasia.<span id="azure-again" hidden> Paste the key again to change the region.</span></small><small id="azure-text" hidden></small></div>
+            <form class="searchform" id="azure-form">
+              <input type="password" id="azure-key" placeholder="Key" aria-label="Azure key" aria-describedby="azure-note azure-text" autocomplete="off" spellcheck="false">
+              <input id="azure-region" placeholder="Region" aria-label="Azure region" autocomplete="off" spellcheck="false">
+              <button type="submit" class="btn accent" id="azure-save">Save</button>
+              <button type="button" class="btn" id="azure-cancel" hidden>Cancel</button>
+            </form>
+            <div class="btns" id="azure-saved" hidden>
+              <button type="button" class="btn" id="azure-change" aria-label="Change Azure key">Change</button>
+              <button type="button" class="btn" id="azure-remove" aria-label="Remove Azure key">Remove</button>
+            </div>
+            <div class="btns" id="azure-ask" role="group" aria-labelledby="azure-text" hidden>
+              <button type="button" class="btn" id="azure-remove-yes">Remove key</button>
+              <button type="button" class="btn" id="azure-keep">Keep key</button>
+            </div>
+          </div>
+          <label class="row" data-key-row="google">
+            <div class="lbl"><span>Google Translate <span class="tag">Unofficial</span></span><small>English translation and better romanization. Sends the lyric lines to Google. Not an official API: it may stop working. Off: romanization works offline.</small><small class="alert" id="google-pause" role="status"></small></div>
+            <input type="checkbox" class="switch" data-key="google">
+          </label>
         </div>
 
         <h2>Language</h2>
@@ -291,11 +324,11 @@
             <div class="lbl">Japanese dictionary<small id="dict-note">Reads kanji offline, so Japanese romaji works without Google.</small></div>
             <div class="btns"><button class="btn" id="dict-btn" hidden></button></div>
           </div>
-          <label class="row" data-key-row="translate">
+          <label class="row" data-key-row="translate" data-show-if="google|azure=true">
             <div class="lbl">English translation</div>
             <input type="checkbox" class="switch" data-key="translate">
           </label>
-          <div class="row stack" data-key-row="excludedLangs">
+          <div class="row stack" data-key-row="excludedLangs" data-show-if="google|azure=true">
             <div class="lbl">Don't translate<small>Language codes, for example en, id, ms.</small></div>
             <div class="chips" id="chips"><input id="chip-in" placeholder="Add code" maxlength="8" aria-label="Add language code"></div>
           </div>
@@ -389,7 +422,7 @@
           </div>
         </div>
 
-        <h2>Updates</h2>
+        <h2 id="upd-section">Updates</h2>
         <div class="card">
           <label class="row" data-key-row="checkUpdates">
             <div class="lbl">Tell me when a new version is out<small>Checks GitHub when Liriko starts and twice a day. Nothing is installed by itself.</small></div>
@@ -461,6 +494,7 @@
             <div class="pv-stage lyr frame-hug" id="pv-stage"><div id="pv-col"></div></div>
           </div>
           <span class="pv-tag" id="pv-tag">Sample lyrics</span>
+          <button type="button" class="pv-bg" id="pv-bg" aria-pressed="false" title="Test readability over a bright wallpaper">Bright bg</button>
         </div>
       </div>
       <div class="nowcard">
@@ -510,6 +544,9 @@
       </section>
     </div>
   </div>
+
+  <!-- read out by screen readers; outside the pages, so it is never hidden -->
+  <div class="sr-only" id="azure-live" role="status"></div>
 
   <script src="lyrics-render.js"></script>
   <script src="settings.js"></script>

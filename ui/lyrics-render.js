@@ -418,5 +418,15 @@
     st.setProperty("--f-shadow", shadows.join(", ") || "none");
   }
 
-  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame, sylCount };
+  // Google refused: shown over the lyrics and in Settings. "" once the pause is over.
+  function googlePauseText(untilMs, nowMs = Date.now()) {
+    if (!(untilMs > nowMs)) return "";
+    const at = new Date(untilMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return `Google Translate refused. Next try after ${at}.`;
+  }
+
+  // The lookup failed. Liriko keeps trying, so this is not "no lyrics found".
+  const TRYING_TEXT = "Can't reach the lyrics services. Trying again by itself.";
+
+  window.LirikoRender = { lineIndex, nextNonEmpty, tokensFor, gapAt, syncKind, Classic, Stage, pickAccent, applyFrame, sylCount, googlePauseText, TRYING_TEXT };
 })();

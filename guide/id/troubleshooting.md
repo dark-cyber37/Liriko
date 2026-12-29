@@ -11,6 +11,7 @@
 3. **Ada aplikasi layar penuh di layar yang sama**: Jika **Hide during fullscreen apps** aktif (Settings → **Window**), Liriko akan bersembunyi selama ada game atau video layar penuh yang terbuka di depan pada monitor tersebut.
 4. **Lagu tidak ditemukan**: Arahkan kursor ke ikon tray (atau buka Settings → **Lyrics → Current source**) untuk melihat apakah Liriko menemukan sesuatu.
    - Coba **Search yourself** di Settings → **Lyrics** (coba cari hanya dengan judul lagu, atau judul dalam bahasa aslinya).
+   - Aktifkan **Musixmatch** di Settings → **Lyrics → Online sources** untuk katalog yang lebih luas.
 
 ## Lirik atau timing salah
 
@@ -20,8 +21,8 @@
 ## Romaji / terjemahan salah atau tidak muncul
 
 - **Kanji Jepang menampilkan romaji yang salah atau tidak ada romaji**: Buka Settings → **Lyrics → Japanese dictionary**. Jika ada tombol **Download**, unduh kamusnya (~10 MB) agar cara baca kanji bisa berfungsi secara offline.
-- **Aksara lain (Thai, Arab, Devanagari, dan lain-lain) atau terjemahan tidak muncul**: Keduanya berasal dari Google Translate, jadi pastikan kamu sedang online dan **English translation** aktif di Settings → **Lyrics**.
-- **Sumber tidak resmi berhenti berfungsi**: **Musixmatch** dan **Google Translate** sama-sama API tidak resmi, jadi sesekali bisa terkena pembatasan permintaan (rate limit) atau berhenti berfungsi. Di versi 0.3.2 keduanya tidak bisa dimatikan; versi 0.4 menambahkan sakelar untuk masing-masing, sehingga kamu bisa memakai LRCLib + romanisasi offline saja.
+- **Aksara lain (Thai, Arab, Devanagari, dan lain-lain) atau terjemahan tidak muncul**: Aktifkan **Google Translate** di Settings → **Lyrics → Online sources**, lalu pastikan **English translation** aktif.
+- **Sumber tidak resmi berhenti berfungsi**: **Musixmatch** dan **Google Translate** sama-sama API tidak resmi, jadi sesekali bisa terkena pembatasan permintaan (rate limit) atau berhenti berfungsi. Kamu bisa mematikannya kapan saja di Settings → **Lyrics → Online sources** dan memakai LRCLib + romanisasi offline.
 
 ## Liriko tidak muncul di tangkapan layar atau rekaman
 

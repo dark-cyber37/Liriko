@@ -55,7 +55,7 @@ fn brightness(x: i32, y: i32, w: i32, h: i32) -> Option<f64> {
                 biHeight: -SH,
                 biPlanes: 1,
                 biBitCount: 32,
-                biCompression: BI_RGB.0 as u32,
+                biCompression: BI_RGB.0,
                 ..Default::default()
             },
             ..Default::default()
@@ -72,7 +72,7 @@ fn brightness(x: i32, y: i32, w: i32, h: i32) -> Option<f64> {
             return None;
         }
         let mut sum = 0.0;
-        for p in px.chunks_exact(4) {
+        for p in px.as_chunks::<4>().0 {
             // BGRA
             sum += (0.0722 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.2126 * p[2] as f64) / 255.0;
         }

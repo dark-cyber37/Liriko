@@ -112,19 +112,57 @@ pub fn jaro_winkler(a: &str, b: &str) -> f64 {
     jaro + prefix as f64 * 0.1 * (1.0 - jaro)
 }
 
+/// The first name in an artist list: "Taylor Swift, Future" / "A & B" / "A x B" -> the first.
+fn first_artist(s: &str) -> &str {
+    let lower = s.to_lowercase();
+    let cut = [",", "&", ";", "/", " x ", " and ", " with ", " feat", " ft."]
+        .iter()
+        .filter_map(|sep| lower.find(sep))
+        .min()
+        .unwrap_or(s.len());
+    // `lower` may differ in byte length from `s` (rare letters): fall back to all of it
+    if lower.len() == s.len() { &s[..cut] } else { s }
+}
+
 pub fn artist_match(req: &str, cand: &str) -> bool {
     let (a, b) = (normalize_text(req), normalize_text(cand));
     if a.is_empty() || b.is_empty() {
         return a.is_empty();
     }
-    if a == b || a.contains(&b) || b.contains(&a) {
+    // whole words only: "Ado" is in "Ado feat. X", not in "Adore Delano"
+    let padded = |s: &str| format!(" {s} ");
+    if a == b || padded(&a).contains(&padded(&b)) || padded(&b).contains(&padded(&a)) {
         return true;
     }
-    let bt: Vec<&str> = b.split(' ').collect();
-    if a.split(' ').any(|t| t.len() > 1 && bt.contains(&t)) {
+    // Words that say nothing about who it is ("The X" vs "The Y" share only "the").
+    const FILLER: [&str; 9] = ["the", "a", "an", "and", "with", "x", "vs", "of", "band"];
+    let key = |s: &str| -> Vec<String> {
+        s.split(' ').filter(|t| t.chars().count() > 1 && !FILLER.contains(t)).map(String::from).collect()
+    };
+    let (ka, kb) = (key(&a), key(&b));
+    if ka.is_empty() || kb.is_empty() {
+        return false;
+    }
+    // Every telling word of the shorter name appears in the other, in any order
+    // ("Yoasobi, Ikura" vs "Ikura & YOASOBI").
+    let shared = ka.iter().filter(|t| kb.contains(t)).count();
+    if shared == ka.len().min(kb.len()) {
         return true;
     }
-    jaro_winkler(&a, &b) >= 0.82
+    // Collaborations listed differently ("Ed Sheeran, Taylor Swift" vs "Taylor Swift,
+    // Future"): one side's lead artist, as whole words, is among the other's artists.
+    let lead_in = |x: &str, other: &str| {
+        let lead = normalize_text(first_artist(x));
+        !key(&lead).is_empty() && padded(other).contains(&padded(&lead))
+    };
+    if lead_in(req, &b) || lead_in(cand, &a) {
+        return true;
+    }
+    // Typos and spelling variants, judged without the filler words. Only between names
+    // of similar length: Jaro-Winkler rewards a shared start, so "Ado" ~ "Adore Delano".
+    let (ja, jb) = (ka.join(" "), kb.join(" "));
+    let (la, lb) = (ja.chars().count() as f64, jb.chars().count() as f64);
+    la.min(lb) / la.max(lb) >= 0.6 && jaro_winkler(&ja, &jb) >= 0.82
 }
 
 pub fn title_match(req: &str, cand: &str) -> bool {
@@ -132,10 +170,25 @@ pub fn title_match(req: &str, cand: &str) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
-    if a == b || a.contains(&b) || b.contains(&a) {
+    if a == b || has_words(&a, &b) || has_words(&b, &a) {
         return true;
     }
-    jaro_winkler(&a, &b) >= 0.88
+    // similar length only, as for artists: "Home" is not a typo of "Homecoming"
+    let (la, lb) = (a.chars().count() as f64, b.chars().count() as f64);
+    la.min(lb) / la.max(lb) >= 0.6 && jaro_winkler(&a, &b) >= 0.88
+}
+
+/// Is `part` in `whole` as whole words? "Hello" is in "Hello Again", not in "Othello".
+/// Japanese and others write without spaces, so there any place counts.
+fn has_words(whole: &str, part: &str) -> bool {
+    if part.is_ascii() { format!(" {whole} ").contains(&format!(" {part} ")) } else { whole.contains(part) }
+}
+
+/// The very same title, apart from brackets and an ending like " - Remastered 2011".
+pub fn same_title(req: &str, cand: &str) -> bool {
+    let names = |s: &str| [normalize_text(s), normalize_text(s.split(" - ").next().unwrap_or(s))];
+    let (a, b) = (names(req), names(cand));
+    a.iter().any(|x| !x.is_empty() && b.contains(x))
 }
 
 pub fn duration_match(req: f64, cand: f64) -> bool {
@@ -217,7 +270,7 @@ pub fn romanize_hangul(s: &str) -> String {
 
 pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
@@ -255,14 +308,41 @@ pub fn song_key(artist: &str, title: &str) -> String {
 /// rename it over the target (replaces it on Windows too).
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    replace_file(path, false, |f| f.write_all(data))
+}
+
+/// The same for a secret: on Linux and macOS only this user can read the file, from its
+/// first byte on.
+pub fn write_atomic_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    replace_file(path, true, |f| f.write_all(data))
+}
+
+/// `fill` writes the new content. The old file is only replaced when everything worked.
+fn replace_file(path: &Path, private: bool, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = path.with_file_name(format!("{name}.tmp"));
-    {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(data)?;
-        f.sync_all()?;
+    // unique per write: two saves of the same file at once don't share a temp file
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!("{name}.{}-{n}.tmp", std::process::id()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    if private {
+        options.create_new(true); // never write a secret into a file somebody else made
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    } else {
+        options.create(true).truncate(true);
     }
-    std::fs::rename(&tmp, path)
+    let mut f = options.open(&tmp)?;
+    let written = fill(&mut f).and_then(|()| f.sync_all());
+    drop(f); // Windows can't rename or remove an open file
+    let done = written.and_then(|()| std::fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
 }
 
 /// Keep a copy of a file we could not read ("settings.json" -> "settings.bad.json"),
@@ -270,7 +350,86 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 pub fn keep_bad_copy(path: &Path) {
     let bad = path.with_extension("bad.json");
     match std::fs::copy(path, &bad) {
-        Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", path.display(), bad.display())),
-        Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", path.display())),
+        Ok(_) => crate::log::write("SETTINGS", &format!("could not read {}, kept a copy as {}", log_name(path), log_name(&bad))),
+        Err(e) => crate::log::write("SETTINGS", &format!("could not read {} and could not back it up: {e}", log_name(path))),
+    }
+}
+
+/// A file as the log may name it: without its folder, which often holds the user's real name.
+/// People paste the log into public bug reports.
+pub fn log_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_never_names_a_folder() {
+        let file = Path::new("home").join("Real Name").join("settings.json");
+        assert_eq!(log_name(&file), "settings.json");
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_old_file() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("liriko-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("azure.key");
+        write_atomic_private(&path, b"old").unwrap();
+        // the disk is full halfway through the new key
+        let failed = replace_file(&path, true, |f| {
+            f.write_all(b"ne")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "no half key left behind");
+
+        write_atomic_private(&path, b"new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            // a file that others could read becomes private with the next save
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            write_atomic_private(&path, b"newer").unwrap();
+            assert_eq!(mode(&path), 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn title_match_needs_whole_words() {
+        assert!(title_match("Hello", "Hello Again"));
+        assert!(title_match("Hello (Official Video)", "Hello"));
+        assert!(title_match("Colour", "Color"), "spelling");
+        assert!(title_match("残酷な天使のテーゼ", "残酷な天使のテーゼTV版"), "no spaces in Japanese");
+        assert!(!title_match("Ye", "Yesterday"));
+        assert!(!title_match("Home", "Homecoming"));
+
+        assert!(same_title("Hello", "HELLO (Live)"));
+        assert!(same_title("Hello", "Hello - Remastered 2011"));
+        assert!(!same_title("Hello", "Hello Again"));
+        assert!(!same_title("- Intro", "- Outro"));
+    }
+
+    #[test]
+    fn artist_match_needs_a_telling_word() {
+        assert!(artist_match("YOASOBI", "YOASOBI feat. Ikura"));
+        assert!(artist_match("Yoasobi, Ikura", "Ikura & YOASOBI"));
+        assert!(artist_match("The Weeknd", "Weeknd"));
+        assert!(artist_match("Beyonce", "Beyoncé"), "accent");
+        assert!(artist_match("Aimer", "Aimerr"), "typo");
+        assert!(!artist_match("The Killers", "The Strokes"), "share only 'the'");
+        assert!(!artist_match("Ado", "Adore Delano"), "part of a word");
+        assert!(!artist_match("Taylor Swift", "James Taylor"));
+        assert!(artist_match("Ed Sheeran, Taylor Swift", "Taylor Swift, Future"), "collab listed differently");
+        assert!(artist_match("Ikura & Ado", "Ado, Vaundy"));
+        assert!(!artist_match("The Weeknd, Daft Punk", "The Killers, Blondie"), "leads differ, only 'the' shared");
     }
 }

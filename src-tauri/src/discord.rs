@@ -92,7 +92,7 @@ pub fn run(sh: Arc<Shared>) {
         }
 
         // Discord allows about 5 updates per 20 s: same song, small time drift -> skip
-        let same_text = shown.as_ref().map_or(false, |s| s.details == w.details && s.state == w.state);
+        let same_text = shown.as_ref().is_some_and(|s| s.details == w.details && s.state == w.state);
         let drift = shown.as_ref().map_or(i64::MAX, |s| (s.start - w.start).abs());
         if same_text && drift < 3000 {
             continue;
@@ -111,7 +111,7 @@ pub fn run(sh: Arc<Shared>) {
             .state(w.state.clone())
             .timestamps(ts)
             .assets(Assets::new().large_image("liriko").large_text("Liriko"));
-        let ok = client.as_mut().map_or(false, |c| c.set_activity(act).is_ok());
+        let ok = client.as_mut().is_some_and(|c| c.set_activity(act).is_ok());
         last_send = Instant::now();
         if ok {
             shown = Some(w);

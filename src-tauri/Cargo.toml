@@ -21,7 +21,7 @@ lindera = "6"
 # Discord "Listening to ..." status (local IPC with the Discord app)
 discord-rich-presence = "1"
 # Japanese dictionary download: unzip + checksum
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 tauri-plugin-single-instance = "2"
 
@@ -48,6 +48,7 @@ windows = { version = "0.58", features = [
   "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
+  "Win32_Security_Cryptography",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
   "Win32_System_WinRT",

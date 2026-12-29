@@ -3,6 +3,7 @@ const { invoke } = window.__TAURI__.core;
 
 // Errors go into Liriko's local log (Settings > Window > Copy report). Nothing is sent.
 addEventListener("error", (e) => invoke("log_error", { message: `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})` }).catch(() => {}));
+addEventListener("securitypolicyviolation", (e) => invoke("log_error", { message: `CSP blocked ${e.effectiveDirective}: ${e.blockedURI || "inline"}` }).catch(() => {}));
 addEventListener("unhandledrejection", (e) => invoke("log_error", { message: `Unhandled: ${e.reason && (e.reason.stack || e.reason)}` }).catch(() => {}));
 const { listen } = window.__TAURI__.event;
 const R = window.LirikoRender;
@@ -23,13 +24,38 @@ const icon = (id, cls = "ic") => `<svg class="${cls}"><use href="#i-${id}"/></sv
 // ---------- navigation ----------
 function showTab(name) {
   currentTab = name;
-  for (const t of $$(".navlist button")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  for (const t of $$(".navlist button")) {
+    const on = t.dataset.tab === name;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1; // one Tab stop for the whole list; arrows move inside it
+  }
   if (!$("#find").value.trim()) for (const p of $$(".page")) p.hidden = p.dataset.panel !== name;
   $("#main").scrollTop = 0;
 }
+// Screen readers: each tab names the page it shows (WAI-ARIA tabs pattern).
+$(".navlist").setAttribute("aria-orientation", "vertical");
 for (const t of $$(".navlist button")) {
+  const page = $(`.page[data-panel="${t.dataset.tab}"]`);
+  t.id = `tab-${t.dataset.tab}`;
+  page.id = `panel-${t.dataset.tab}`;
+  t.setAttribute("aria-controls", page.id);
+  page.setAttribute("role", "tabpanel");
+  page.setAttribute("aria-labelledby", t.id);
+  t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1;
   t.addEventListener("click", () => { clearSearch(); showTab(t.dataset.tab); });
 }
+// Arrow keys (either direction), Home and End move between tabs and open them.
+$(".navlist").addEventListener("keydown", (e) => {
+  const tabs = $$(".navlist button");
+  const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  const t = tabs[(to + tabs.length) % tabs.length];
+  t.focus();
+  t.click();
+});
 
 // ---------- find a setting ----------
 function clearSearch() {
@@ -37,10 +63,42 @@ function clearSearch() {
   $("#find").value = "";
   applySearch();
 }
+function clearMarks(root) {
+  for (const m of $$("mark", root)) {
+    const p = m.parentNode;
+    if (!p) continue;
+    p.replaceChild(document.createTextNode(m.textContent), m);
+    p.normalize();
+  }
+}
+function markMatches(root, q) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  for (let n; (n = w.nextNode()); ) nodes.push(n);
+  for (const n of nodes) {
+    const text = n.nodeValue || "";
+    const low = text.toLowerCase();
+    let i = low.indexOf(q);
+    if (i < 0) continue;
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    while (i >= 0) {
+      if (i > pos) frag.append(text.slice(pos, i));
+      const m = document.createElement("mark");
+      m.textContent = text.slice(i, i + q.length);
+      frag.append(m);
+      pos = i + q.length;
+      i = low.indexOf(q, pos);
+    }
+    if (pos < text.length) frag.append(text.slice(pos));
+    n.parentNode.replaceChild(frag, n);
+  }
+}
 function applySearch() {
   const q = $("#find").value.trim().toLowerCase();
   $(".nav").classList.toggle("searching", !!q);
   const pages = $$(".page");
+  clearMarks($("#main"));
   if (!q) {
     for (const el of $$(".row, .card, .page h2")) el.classList.remove("filtered");
     for (const p of pages) p.hidden = p.dataset.panel !== currentTab;
@@ -56,6 +114,10 @@ function applySearch() {
       for (const row of $$(".row", card)) {
         const hit = row.textContent.toLowerCase().includes(q) && !row.hasAttribute("data-hidden-by-rule");
         row.classList.toggle("filtered", !hit);
+        if (hit) {
+          const lbl = $(".lbl", row);
+          if (lbl) markMatches(lbl, q);
+        }
         cardHit ||= hit;
       }
       card.classList.toggle("filtered", !cardHit);
@@ -73,9 +135,6 @@ $("#find").addEventListener("keydown", (e) => { if (e.key === "Escape") clearSea
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("#find").focus(); $("#find").select(); }
 });
-const style = document.createElement("style");
-style.textContent = ".filtered { display: none !important; }";
-document.head.appendChild(style);
 
 // ---------- Wayland: commands to bind in the system's keyboard settings ----------
 function showWaylandKeys(cmd) {
@@ -108,18 +167,153 @@ function fmt(el, v) {
 }
 function applyShowIf() {
   for (const row of $$("[data-show-if]")) {
-    const m = row.dataset.showIf.match(/^(\w+)(!?=)(.*)$/);
-    const val = String(settings[m[1]]);
-    const hide = m[2] === "=" ? val !== m[3] : val === m[3];
+    const m = row.dataset.showIf.match(/^([\w|]+)(!?=)(.*)$/); // "a|b=true": one of them is enough
+    const vals = m[1].split("|").map((k) => String(settings[k]));
+    const hide = !vals.some((v) => (v === m[3]) === (m[2] === "="));
     row.hidden = hide;
     row.toggleAttribute("data-hidden-by-rule", hide);
   }
 }
 const same = (a, b) => JSON.stringify(typeof a === "string" ? a.toLowerCase() : a) === JSON.stringify(typeof b === "string" ? b.toLowerCase() : b);
 
+// ---------- Google pause ----------
+let googlePauseEnd = 0, googlePauseTimer = null;
+function showGooglePause(until = googlePauseEnd) {
+  googlePauseEnd = until || 0;
+  clearTimeout(googlePauseTimer);
+  const text = settings.google ? R.googlePauseText(googlePauseEnd) : "";
+  $("#google-pause").textContent = text;
+  if (text) googlePauseTimer = setTimeout(showGooglePause, googlePauseEnd - Date.now() + 500);
+}
+
+// ---------- Azure key ----------
+// The key goes to Liriko once and never comes back here: only "saved" and the region do.
+const azureRow = $("#azure-row"), azureKey = $("#azure-key"), azureRegion = $("#azure-region");
+let azure = { saved: false, region: "", problem: null }; // Liriko's last answer
+let azureDoing = null;  // what the user is in the middle of: "change", "remove" or nothing
+let azureBusy = false;  // waiting for a save or a removal
+let azureMsg = null;    // answer to the last save or removal: { text, bad, problem }
+let azureAsked = 0, azureGot = 0;
+
+// LEARN(human): what the user is doing wins over news from Liriko, so a refresh never closes the form.
+function azureStep(a, doing) {
+  if (!a.saved) return "new";
+  return doing || (a.problem ? "problem" : "saved");
+}
+function azureText(step, a, msg) {
+  if (step === "remove") return { text: "Remove the key? You'll need to paste it again." };
+  if (step === "new" || step === "change") return msg?.bad ? msg : { text: "" };
+  if (msg && msg.problem === a.problem) return msg; // until Azure has other news
+  return a.problem ? { text: a.problem, bad: true } : { text: `Key saved. Region: ${a.region || "global"}` };
+}
+const azureSay = (text) => { $("#azure-live").textContent = text; };
+
+function drawAzure() {
+  const step = azureStep(azure, azureDoing);
+  const form = step === "new" || step === "change";
+  const { text, bad } = azureText(step, azure, azureMsg);
+  azureRow.classList.toggle("stack", form);
+  $("#azure-note").hidden = !form;
+  $("#azure-again").hidden = step !== "change";
+  $("#azure-text").textContent = text;
+  $("#azure-text").hidden = !text;
+  $("#azure-text").classList.toggle("alert", !!bad);
+  $("#azure-form").hidden = !form;
+  $("#azure-cancel").hidden = step !== "change";
+  $("#azure-saved").hidden = step !== "saved" && step !== "problem";
+  $("#azure-ask").hidden = step !== "remove";
+  azureKey.placeholder = step === "change" ? "New key" : "Key";
+  azureKey.setAttribute("aria-label", step === "change" ? "New Azure key" : "Azure key");
+  $("#azure-save").disabled = $("#azure-cancel").disabled = $("#azure-remove-yes").disabled = $("#azure-keep").disabled = azureBusy;
+  $("#azure-save").textContent = azureBusy ? "Checking…" : "Save";
+}
+async function readAzure() {
+  const n = ++azureAsked;
+  const a = await invoke("azure_state").catch(() => null);
+  if (a && n > azureGot) { azureGot = n; azure = a; } // a slow old answer never replaces a newer one
+}
+// Close the form or the question; whatever was typed is gone.
+function closeAzure() {
+  azureDoing = null;
+  azureMsg = null;
+  azureKey.value = "";
+  azureRegion.value = "";
+}
+async function showAzure() {
+  if (!settings.azure) closeAzure();
+  const before = azure.problem;
+  await readAzure();
+  if (azureBusy) return; // the save or removal draws the row when it is done
+  drawAzure();
+  if (settings.azure && azure.problem !== before) azureSay(azure.problem || "");
+}
+function openAzure(doing, focus) {
+  closeAzure();
+  azureDoing = doing;
+  if (doing === "change") azureRegion.value = azure.region;
+  azureSay("");
+  drawAzure();
+  $(focus).focus();
+}
+// Don't pull the focus back when the user has already moved on to another setting.
+function focusAzure(el) {
+  const at = document.activeElement;
+  if (!at || at === document.body || azureRow.contains(at)) el.focus();
+}
+
+$("#azure-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (azureBusy) return;
+  azureBusy = true;
+  azureMsg = null;
+  drawAzure();
+  azureSay("Checking…");
+  try {
+    const text = await invoke("azure_save", { key: azureKey.value, region: azureRegion.value });
+    await readAzure();
+    closeAzure();
+    azureMsg = { text, problem: azure.problem };
+    azureBusy = false;
+    drawAzure();
+    azureSay(text);
+    focusAzure($("#azure-change"));
+  } catch (err) {
+    azureBusy = false;
+    // Azure may have been turned off while waiting: then there is no form left to show this in.
+    const open = settings.azure && (azureDoing === "change" || !azure.saved);
+    if (open) azureMsg = { text: String(err), bad: true };
+    drawAzure();
+    azureSay(open ? String(err) : "");
+    if (open) focusAzure(document.activeElement === azureRegion ? azureRegion : azureKey);
+  }
+});
+$("#azure-change").addEventListener("click", () => openAzure("change", "#azure-key"));
+$("#azure-remove").addEventListener("click", () => openAzure("remove", "#azure-keep"));
+$("#azure-cancel").addEventListener("click", () => openAzure(null, "#azure-change"));
+$("#azure-keep").addEventListener("click", () => openAzure(null, "#azure-remove"));
+$("#azure-remove-yes").addEventListener("click", async () => {
+  azureBusy = true;
+  drawAzure();
+  let failed = "";
+  await invoke("azure_remove").catch((err) => { failed = String(err); });
+  await readAzure();
+  closeAzure();
+  if (failed) azureMsg = { text: failed, bad: true, problem: azure.problem };
+  azureBusy = false;
+  drawAzure();
+  azureSay(failed || "Key removed.");
+  focusAzure(azure.saved ? $("#azure-remove") : azureKey);
+});
+azureRow.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !azureDoing) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!azureBusy) openAzure(null, azureDoing === "change" ? "#azure-change" : "#azure-remove");
+});
+
 // ---------- Japanese dictionary ----------
 let dictBusy = false;
-function showDict() {
+function showDict(problem) { // problem: why the last download or removal failed
   if (dictBusy) return;
   invoke("dict_status").then((d) => {
     const note = $("#dict-note"), btn = $("#dict-btn");
@@ -129,29 +323,25 @@ function showDict() {
     btn.classList.remove("accent");
     if (d.source === "built-in") { note.textContent = `${base} Built into this version.`; btn.hidden = true; }
     else if (d.source === "downloaded") { note.textContent = `${base} Installed.`; btn.textContent = "Remove"; btn.dataset.act = "remove"; }
-    else if (d.source === "loading") { note.textContent = `${base} Loading…`; btn.hidden = true; setTimeout(showDict, 800); }
+    else if (d.source === "loading") { note.textContent = `${base} Loading…`; btn.hidden = true; setTimeout(() => showDict(problem), 800); }
     else { note.textContent = `${base} One-time download, about ${d.sizeMb} MB.`; btn.textContent = "Download"; btn.dataset.act = "download"; btn.classList.add("accent"); }
+    if (problem) note.textContent = problem;
   }).catch(() => {});
 }
 $("#dict-btn").addEventListener("click", async () => {
-  const btn = $("#dict-btn"), note = $("#dict-note");
+  const btn = $("#dict-btn");
+  let problem;
   if (btn.dataset.act === "remove") {
-    await invoke("dict_remove").catch((e) => { note.textContent = String(e); });
-    showDict();
+    await invoke("dict_remove").catch((e) => { problem = String(e); });
+    showDict(problem);
     return;
   }
   dictBusy = true;
   btn.disabled = true;
   btn.textContent = "Downloading…";
-  try {
-    await invoke("dict_download");
-    dictBusy = false;
-    showDict();
-  } catch (e) {
-    dictBusy = false;
-    showDict();
-    note.textContent = String(e);
-  }
+  await invoke("dict_download").catch((e) => { problem = String(e); });
+  dictBusy = false;
+  showDict(problem);
 });
 listen("dict_progress", (e) => {
   const { done, total } = e.payload || {};
@@ -197,7 +387,13 @@ function showUpdate(u) {
       pill = document.createElement("button");
       pill.id = "upd-pill";
       pill.className = "upd-pill";
-      pill.addEventListener("click", () => invoke("open_release", { url: upd.url }).catch(() => {}));
+      pill.addEventListener("click", () => {
+        clearSearch();
+        showTab("window");
+        $("#upd-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const target = !$("#upd-install").hidden ? $("#upd-install") : $("#upd-get");
+        target?.focus({ preventScroll: true });
+      });
       $("#about").appendChild(pill);
     }
     pill.textContent = `Update: ${upd.latest}`;
@@ -267,6 +463,12 @@ function showPower() {
   }).catch(() => {});
 }
 
+$("#pv-bg").addEventListener("click", (e) => {
+  const bright = $("#desk").classList.toggle("bright");
+  e.currentTarget.setAttribute("aria-pressed", String(bright));
+  e.currentTarget.textContent = bright ? "Dark bg" : "Bright bg";
+});
+
 // ---------- light / dark for this window ----------
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 function applyUiTheme() {
@@ -297,6 +499,8 @@ function fill(s) {
     row.classList.toggle("changed", k in defaults && !same(settings[k], defaults[k]));
   }
   applyShowIf();
+  showGooglePause();
+  showAzure();
   if ($("#find").value.trim()) applySearch();
   renderChips();
   renderPresets();
@@ -342,22 +546,40 @@ for (const row of $$("[data-key-row]")) {
   b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); patch({ [k]: defaults[k] }); });
   const lbl = $(".lbl", row);
   lbl.after(b);
+  if (row.tagName === "LABEL") {
+    // LEARN(human): a label belongs to the first button or input inside it, and that is now the
+    // reset button. Without this, a click on the text resets the setting instead of switching it.
+    const input = $("input[data-key]", row);
+    input.id ||= `set-${k}`;
+    row.htmlFor = input.id;
+    lbl.id = `name-${k}`;
+    input.setAttribute("aria-labelledby", lbl.id); // so "Reset to default" isn't read as part of its name
+  }
 }
 
 // ---------- language chips ----------
 function renderChips() {
   const box = $("#chips");
+  const at = document.activeElement;
+  const focusedIdx = at && box.contains(at) && at.classList.contains("chip-x")
+    ? $$(".chip-x", box).indexOf(at)
+    : -1;
   for (const c of $$(".chip", box)) c.remove();
   for (const code of settings.excludedLangs || []) {
     const chip = document.createElement("span");
     chip.className = "chip";
     chip.append(code);
     const x = document.createElement("button");
+    x.className = "chip-x";
     x.innerHTML = icon("x");
     x.setAttribute("aria-label", `Translate ${code} again`);
     x.addEventListener("click", () => patch({ excludedLangs: (settings.excludedLangs || []).filter((c) => c !== code) }));
     chip.appendChild(x);
     box.insertBefore(chip, $("#chip-in"));
+  }
+  if (focusedIdx >= 0) {
+    const btns = $$(".chip-x", box);
+    (btns[Math.min(focusedIdx, btns.length - 1)] || $("#chip-in"))?.focus();
   }
 }
 $("#chip-in").addEventListener("keydown", (e) => {
@@ -438,10 +660,30 @@ function openShare(mode) {
   (exp ? $("#share-go") : text).focus();
 }
 function closeShare() { share.hidden = true; }
+$("#theme-save-look").addEventListener("click", () => {
+  clearSearch();
+  showTab("look");
+  $("#save-look").hidden = false;
+  $("#look-name").focus();
+});
 $("#look-export").addEventListener("click", () => openShare("export"));
 $("#look-import").addEventListener("click", () => openShare("import"));
+function trapModal(dialog, onClose, dismissBackdrop = false) {
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+    if (e.key !== "Tab") return;
+    const focusable = $$("button, input, textarea, [tabindex]:not([tabindex='-1'])", dialog)
+      .filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  if (dismissBackdrop) dialog.addEventListener("click", (e) => { if (e.target === dialog) onClose(); });
+}
 $("#share-close").addEventListener("click", closeShare);
-share.addEventListener("keydown", (e) => { if (e.key === "Escape") closeShare(); });
+trapModal(share, closeShare, true);
+trapModal($("#guide"), closeGuide, false);
 $("#share-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = $("#share-text");
@@ -467,21 +709,42 @@ $("#share-form").addEventListener("submit", async (e) => {
 });
 
 function presetButtons(box, editable) {
+  const at = document.activeElement;
+  const keep = at && box.contains(at) ? { cls: at.className, idx: Number(at.dataset.idx) } : null;
   box.textContent = "";
   (settings.presets || []).forEach((p, i) => {
     const wrap = document.createElement("span");
     wrap.className = "preset";
     const apply = document.createElement("button");
     apply.className = "apply";
+    apply.dataset.idx = String(i);
     apply.textContent = p.name;
     apply.addEventListener("click", () => invoke("apply_preset_cmd", { index: i }));
     wrap.appendChild(apply);
     if (editable) {
       const del = document.createElement("button");
       del.className = "del";
+      del.dataset.idx = String(i);
       del.innerHTML = icon("x");
       del.setAttribute("aria-label", `Delete look ${p.name}`);
-      del.addEventListener("click", () => patch({ presets: settings.presets.filter((_, k) => k !== i) }));
+      del.addEventListener("click", () => {
+        if (!del.dataset.confirm) {
+          del.dataset.confirm = "1";
+          del.classList.add("confirm");
+          del.textContent = "Delete?";
+          del.setAttribute("aria-label", `Confirm delete look ${p.name}`);
+          setTimeout(() => {
+            if (del.isConnected && del.dataset.confirm) {
+              delete del.dataset.confirm;
+              del.classList.remove("confirm");
+              del.innerHTML = icon("x");
+              del.setAttribute("aria-label", `Delete look ${p.name}`);
+            }
+          }, 4000);
+          return;
+        }
+        patch({ presets: settings.presets.filter((_, k) => k !== i) });
+      });
       wrap.appendChild(del);
     }
     box.appendChild(wrap);
@@ -489,9 +752,15 @@ function presetButtons(box, editable) {
   if (editable) {
     const add = document.createElement("span");
     add.className = "preset add";
-    add.innerHTML = `<button type="button">${icon("plus")}Save current look</button>`;
+    add.innerHTML = `<button type="button" class="add-btn">${icon("plus")}Save current look</button>`;
     add.firstChild.addEventListener("click", () => { $("#save-look").hidden = false; $("#look-name").focus(); });
     box.appendChild(add);
+  }
+  if (keep) {
+    const same = keep.cls === "add-btn"
+      ? $(".add-btn", box)
+      : $$("button." + keep.cls, box)[Math.min(keep.idx, (settings.presets || []).length - 1)];
+    (same || $(".add-btn", box) || $("button", box))?.focus();
   }
 }
 function renderPresets() {
@@ -518,10 +787,10 @@ $("#search").addEventListener("submit", async (e) => {
   const artist = $("#q-artist").value, title = $("#q-title").value;
   const box = $("#results");
   if (!title.trim()) return msg(box, "Type the song title first.");
-  msg(box, "Searching LRCLib and Musixmatch…");
+  msg(box, settings.musixmatch ? "Searching LRCLib and Musixmatch…" : "Searching LRCLib…");
   let hits = [];
   try { hits = await invoke("search_lyrics", { artist, title }); }
-  catch (err) { return msg(box, `Search failed: ${err}`); }
+  catch (err) { return msg(box, String(err)); }
   box.textContent = "";
   if (!hits.length) return msg(box, "Nothing found. Try the title only, or the original-language title.");
   for (const h of hits) {
@@ -534,7 +803,7 @@ $("#search").addEventListener("submit", async (e) => {
     const use = document.createElement("button"); use.className = "btn accent use"; use.textContent = "Use";
     use.addEventListener("click", async () => {
       try { await invoke("use_search_result", { index: h.index }); use.textContent = "In use"; use.disabled = true; }
-      catch (_) { use.textContent = "Play the song first"; }
+      catch (err) { use.textContent = String(err || "Play the song first"); }
     });
     row.append(t1, use, m, p);
     box.appendChild(row);
@@ -559,6 +828,8 @@ let recording = null;
 
 function renderHotkeys() {
   const box = $("#hk-list");
+  const at = document.activeElement;
+  const keep = at && box.contains(at) ? { action: at.dataset.action, reset: at.classList.contains("reset") } : null;
   const map = settings.hotkeys || {};
   box.textContent = "";
   for (const el of $$("[data-hk]")) { // the first-run guide
@@ -568,6 +839,7 @@ function renderHotkeys() {
     const row = document.createElement("div"); row.className = "row";
     const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = HK_LABELS[action];
     const key = document.createElement("button"); key.className = "hk-key";
+    key.dataset.action = action;
     key.textContent = recording === action ? "Press keys…" : pretty(map[action]);
     key.classList.toggle("off", !map[action]);
     key.classList.toggle("rec", recording === action);
@@ -575,12 +847,17 @@ function renderHotkeys() {
     row.append(lbl, key);
     if (defaults.hotkeys && (map[action] || "") !== (defaults.hotkeys[action] || "")) {
       const r = document.createElement("button");
-      r.className = "reset"; r.title = "Reset to default"; r.innerHTML = icon("reset");
+      r.className = "reset"; r.dataset.action = action; r.title = "Reset to default"; r.innerHTML = icon("reset");
       r.addEventListener("click", () => saveHotkey(action, defaults.hotkeys[action] || ""));
       row.classList.add("changed");
       lbl.after(r);
     }
     box.appendChild(row);
+  }
+  if (keep?.action) {
+    const btn = (keep.reset && $(`button.reset[data-action="${keep.action}"]`, box))
+      || $(`button.hk-key[data-action="${keep.action}"]`, box);
+    btn?.focus();
   }
 }
 function keyName(code) {
@@ -665,6 +942,7 @@ function showLyricsInfo(l) {
   if (!l || l.status === "idle") src.textContent = "Nothing loaded yet";
   else if (l.status === "loading") src.textContent = "Looking for lyrics…";
   else if (l.status === "none") src.textContent = "No lyrics found for this song";
+  else if (l.status === "trying") src.textContent = R.TRYING_TEXT;
   else {
     const of = l.candidateCount > 1 ? `, match ${l.candidateIndex + 1} of ${l.candidateCount}` : "";
     src.textContent = `${sourceText(l)}${of}: ${l.label}`;
@@ -756,7 +1034,7 @@ function tick(now) {
   const e = live ? liveElapsed() : reduceMotion ? 1.9 : (now / 1000) % LOOP;
   const idx = R.lineIndex(src, e, track?.durationSec);
   const o = {
-    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate,
+    karaoke: !!settings.karaoke, romanize: !!settings.romanize, translate: !!settings.translate && !!(settings.google || settings.azure),
     valign: settings.valign || "bottom", stageLines: settings.stageLines || 5, latinFirst: !!settings.latinFirst,
   };
   if (settings.layout === "stage") pvStage.render(src, e, idx, o);
@@ -777,6 +1055,8 @@ function tick(now) {
   });
   await listen("art", (e) => { art = e.payload; showArt(); });
   await listen("hotkey_problems", (e) => showProblems(e.payload || []));
+  await listen("google_pause", (e) => showGooglePause(e.payload));
+  await listen("azure_problem", () => showAzure());
 
   const snap = await invoke("get_snapshot");
   track = snap.track; art = snap.art;
@@ -785,6 +1065,7 @@ function tick(now) {
   showLyricsInfo(snap.lyrics);
   prefillSearch();
   invoke("hotkey_problems").then(showProblems).catch(() => {});
+  invoke("google_pause").then((until) => showGooglePause(until || 0)).catch(() => {});
 
   const os = await invoke("platform").catch(() => "windows");
   document.documentElement.dataset.os = os;
