@@ -3,15 +3,15 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-26, ready to tag 0.4.0-beta.6.
+Last updated: 2026-12-29, tagging 0.4.0-beta.7.
 
 ## Now
 
 | | |
 |---|---|
 | Stable | 0.3.2 (Windows + Linux) |
-| Beta | 0.4.0-beta.5 (24 Dec; updating from beta.4 not tried yet) |
-| `dev` | 0.4.0, beta.5 plus the changes for beta.6 below |
+| Beta | 0.4.0-beta.7 (29 Dec) |
+| `dev` | 0.4.0, beta.7 (ready for final check before 0.4.0 stable) |
 
 ## Current target: ship 0.4.0
 
@@ -53,6 +53,12 @@ Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
   - Clicking **Use** in Search refuses to save if a different song started playing since the search.
   - Transient Musixmatch network/HTTP errors count as failures instead of freezing as "no lyrics".
   - Release notes drafted in `.github/release-notes/v0.4.0-beta.6.md`.
+- **New for beta.7, UI/UX polish (26–29 Dec):**
+  - Bottom-left sidebar **Update** pill jumps to Settings → Window → **Updates** instead of opening GitHub.
+  - Two-click confirmation before deleting a saved look, **Save look** button directly on the Theme tab, and **Bright bg / Dark bg** toggle on the live preview.
+  - Single-row compact overlay toolbar with live offset readout and **Settings** kept visible in Mini player.
+  - Modal focus trap + Share backdrop dismiss, `Esc` to lock Move mode, non-overlapping Move banner on top-aligned lyrics, `<mark>` search highlighting in **Find a setting**, narrow-window 2-column quick toggles, and circular color swatches.
+  - Release notes in `.github/release-notes/v0.4.0-beta.7.md`.
 - **Google Translate:** a refusal pauses it for every song (5, 15, then 60 minutes), Liriko says so, and the song on screen is translated when the pause ends. A whole song goes in one request, and songs that need nothing are not sent.
 - **Azure Translator:** official service with the user's own key, off by default, asked before Google. It translates, and gives Latin letters for scripts this PC can't romanize. The key is encrypted on Windows; on Linux it is a plain file only the user can read.
 

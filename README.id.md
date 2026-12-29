@@ -26,7 +26,7 @@
 </p>
 
 > [!TIP]
-> **0.3.2 sudah rilis** (sekarang juga tersedia untuk Linux) dan **0.4.0-beta.5** sudah bisa dicoba (pembaruan langsung dari aplikasi, sumber online yang nonaktif sampai kamu aktifkan, Azure Translator dengan key milikmu sendiri, mencoba lagi otomatis setelah koneksi terputus, serta pencocokan lirik untuk lagu remix & kolaborasi yang lebih pintar).
+> **0.3.2 sudah rilis** (sekarang juga tersedia untuk Linux) dan **0.4.0-beta.7** sudah bisa dicoba (pembaruan langsung dari aplikasi, sumber online yang nonaktif sampai kamu aktifkan, Azure Translator dengan key milikmu sendiri, mencoba lagi otomatis setelah koneksi terputus, pencocokan lirik untuk lagu remix & kolaborasi yang lebih pintar, serta tampilan & ikon baru).
 > [Unduh versi terbaru](https://github.com/dark-cyber37/Liriko/releases/latest) · [Coba beta 0.4](https://github.com/dark-cyber37/Liriko/releases)
 
 <p align="center">
