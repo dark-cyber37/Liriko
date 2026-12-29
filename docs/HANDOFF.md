@@ -3,28 +3,20 @@
 > The one place that says where Liriko stands. Read it first, update it after each step: what is done, what is still open.
 > Plans for later: [ROADMAP.md](ROADMAP.md). How to build and release: [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Last updated: 2026-12-29, tagging 0.4.0-beta.7.
+Last updated: 2026-12-29, shipping 0.4.0 stable; starting 0.5.0 on `dev`.
 
 ## Now
 
 | | |
 |---|---|
-| Stable | 0.3.2 (Windows + Linux) |
-| Beta | 0.4.0-beta.7 (29 Dec) |
-| `dev` | 0.4.0, beta.7 (ready for final check before 0.4.0 stable) |
+| Stable | 0.4.0 (29 Dec, Windows + Linux) |
+| Beta | — (0.4.0-beta.7 promoted to 0.4.0) |
+| `dev` | 0.5.0 (next: offline Indian scripts, Telugu first) |
 
-## Current target: ship 0.4.0
+## Current target: start 0.5.0
 
-| # | Step | Done when | Status |
-|---|---|---|---|
-| 1 | Try Azure with a real key | One Hindi and one Japanese song show an English translation, and the Hindi song shows Latin letters | done (23 Dec) |
-| 2 | Release 0.4.0-beta.4 | Build is green, and beta.3 offers and installs it from Settings → Window | done (23 Dec) |
-| 3 | Bug sweep on beta.6 | The checklist in ROADMAP.md is ticked after a few days of use | open |
-| 4 | Release 0.4.0 | Highlights are in `.github/release-notes/v0.4.0.md`, 0.3.2 offers the update | open |
-
-Only fixes until 0.4.0 is out ([VERSIONING.md](VERSIONING.md)).
-
-**After that:** offline Indian scripts (0.5), Telugu first.
+- **0.4.0 shipped (29 Dec):** release notes in `.github/release-notes/v0.4.0.md`.
+- **Next:** offline Indian scripts (0.5), Telugu first.
 
 ## Done since beta.3
 

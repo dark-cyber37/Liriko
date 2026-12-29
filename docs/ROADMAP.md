@@ -11,10 +11,10 @@ editable shortcuts, tap sync, release channels.
 **0.3.0 / 0.3.1 / 0.3.2** (stable; 0.3.2 added Linux): Theme tab (background, border, starter themes, share looks), flat Windows 11 settings with light/dark choice,
 syllable-based fill, reliable romanization (saved per song) with an offline Japanese dictionary, battery saver, Discord status,
 tests in CI, local crash report, and crash-safe settings.
-**0.4.0** *(in beta — `0.4.0-beta.6` out)*: opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with the user's own key,
+**0.4.0** (stable): opt-in unofficial sources (Musixmatch & Google Translate), Azure Translator with the user's own key,
 lookups and translation that retry automatically, auto-update, simpler tray menu,
-remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide (English & Bahasa Indonesia), refreshed brand/tray icons, and security/accessibility hardening.
-Moved on to 0.5: offline Indian scripts, Azure usage left, taskbar ticker, lyrics library, listening stats, and app translations.
+remix/live & collaboration-aware lyrics matching, instant cached lyrics with background refresh, full user guide (English & Bahasa Indonesia), refreshed brand/tray icons, UI/UX polish, and security/accessibility hardening.
+Next on `dev` (**0.5.0**): offline Indian scripts, Azure usage left, taskbar ticker, lyrics library, listening stats, app translations, local lyrics server, and theme gallery.
 What is being worked on right now: [HANDOFF.md](HANDOFF.md).
 
 ## Goal
@@ -27,7 +27,7 @@ Work goes from the easiest feature to the hardest inside each release, and every
 | Version | Focus | Features (easy → hard) |
 |---|---|---|
 | **0.3** ✓ | Polish | Syllable fill · Low-power mode · Discord status · Tests in CI + crash log · Offline Japanese dictionary (pulled forward from 0.7) |
-| **0.4** *(in beta — beta.6)* | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide (EN + ID) ✓ · Azure Translator (user's own key) ✓ · Refreshed icons ✓ |
+| **0.4** ✓ | Everyday use | Auto-update ✓ · Simpler tray menu ✓ · Opt-in unofficial sources ✓ · User guide (EN + ID) ✓ · Azure Translator (user's own key) ✓ · Refreshed icons & UI/UX polish ✓ |
 | **0.5** | Everyday use, part 2 + sharing | Offline Indian scripts · Azure usage left · Taskbar ticker · Lyrics library · Listening stats · App translations · Local lyrics server (OBS + second screen) · Theme gallery |
 | **0.6** | Lyrics craft | Local lyrics folder & manual entry · Lyrics editor (line + word tap-sync) · Share fixes to LRCLib · Direct player integrations (exact track metadata) |
 | **0.7** | Language | Japanese dictionary → furigana + offline kanji romaji · Word meanings · Learn mode |

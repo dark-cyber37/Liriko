@@ -26,8 +26,8 @@
 </p>
 
 > [!TIP]
-> **0.3.2 is out** (now on Linux too) and **0.4.0-beta.7** is live to test (in-app updates, opt-in online sources, Azure Translator with your own key, automatic retries after a network drop, smarter remix & collab matching, and refreshed UI/icons).
-> [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Try 0.4 beta](https://github.com/dark-cyber37/Liriko/releases)
+> **Liriko 0.4.0 is out** (Windows + Linux): opt-in online sources, Azure Translator with your own key, automatic retries after network drops, smarter remix & collab matching, refreshed icons, and a major UI/UX polish pass.
+> [Download latest](https://github.com/dark-cyber37/Liriko/releases/latest) · [Release notes](https://github.com/dark-cyber37/Liriko/releases/tag/v0.4.0)
 
 <p align="center">
   <img alt="Liriko karaoke stage floating over a Windows desktop" src="assets/screenshots/demo.gif">
